@@ -3,7 +3,7 @@ import { loadDataset } from "@/lib/data";
 import { lastNDays, previousPeriod } from "@/lib/dates";
 import { buildAlerts } from "@/lib/alerts";
 import { computeKpis } from "@/lib/kpi";
-import { DEFAULT_RULES, evaluateRule, type Rule } from "@/lib/rules";
+import { DEFAULT_RULES, evaluateAll, evaluateRule, type Rule } from "@/lib/rules";
 import type { Dataset } from "@/lib/types";
 
 const range = lastNDays(30, "2026-11-30");
@@ -35,7 +35,33 @@ describe("rules", () => {
   });
   it("finds actions for every default rule on sample data", async () => {
     const d = await loadDataset(range);
-    for (const r of DEFAULT_RULES) expect(evaluateRule(r, d).length, r.id).toBeGreaterThan(0);
+    // Revive needs keywords that went quiet, and the whitelist rule changes nothing itself: both are tested below.
+    for (const r of DEFAULT_RULES.filter((x) => x.type !== "revive_keywords" && x.type !== "protect_winners")) expect(evaluateRule(r, d).length, r.id).toBeGreaterThan(0);
+  });
+
+  it("revives keywords that converted and then went quiet", async () => {
+    const d = await loadDataset(range);
+    const kw = d.keywords.find((k) => k.state === "enabled" && d.ads.some((a) => a.keywordId === k.id && a.adOrders > 0))!;
+    const dates = Array.from(new Set(d.ads.map((a) => a.date))).sort();
+    const cutoff = dates[dates.length - 3];
+    const quiet = { ...d, ads: d.ads.filter((a) => !(a.keywordId === kw.id && a.date >= cutoff)) };
+    const rule = DEFAULT_RULES.find((r) => r.type === "revive_keywords")!;
+    const loose = { ...rule, params: { ...rule.params, maxAcos: 5, minOrders: 1 } } as typeof rule;
+    const out = evaluateRule(loose, quiet);
+    const mine = out.find((a) => a.entityId === kw.id);
+    expect(mine?.action).toBe("set_bid");
+    expect(Number(mine?.to)).toBeGreaterThan(kw.bid);
+    expect(evaluateRule(loose, d).some((a) => a.entityId === kw.id)).toBe(false);
+  });
+
+  it("never negates or pauses terms the whitelist protects", async () => {
+    const d = await loadDataset(range);
+    const negate = DEFAULT_RULES.find((r) => r.type === "negate_search_terms")!;
+    const loose = { ...negate, params: { minClicks: 1, maxOrders: 1000 } } as typeof negate;
+    const all = evaluateAll([loose], d)[0].actions;
+    const withProtect = evaluateAll([loose, DEFAULT_RULES.find((r) => r.type === "protect_winners")!], d)[0].actions;
+    expect(withProtect.length).toBeLessThan(all.length);
+    expect(withProtect.length).toBeGreaterThan(0);
   });
 });
 

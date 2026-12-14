@@ -166,10 +166,12 @@ export async function applyRuleAction(_: ActionState, form: FormData): Promise<A
   const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   let n = 0;
+  // "entityId" applies one recommendation; without it the whole rule is applied.
+  const only = form.getAll("entityId").map(String).filter(Boolean);
   const r = await guard(async () => {
-    const res = await applyRule(db, workspace.id, String(form.get("ruleId")));
+    const res = await applyRule(db, workspace.id, String(form.get("ruleId")), only.length ? { only } : {});
     n = res.length;
-  }, "", ["/automation"]);
+  }, "", ["/automation", "/recommendations"]);
   return r?.error ? r : { ok: `${n} change${n === 1 ? "" : "s"} processed; see the action log` };
 }
 

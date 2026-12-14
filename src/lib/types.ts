@@ -105,7 +105,7 @@ export interface ProposedAction {
   entityName: string;
   /** SKU the action relates to, when known (used to place harvested keywords) */
   sku?: string;
-  action: "set_bid" | "pause" | "set_budget" | "add_negative" | "create_keyword";
+  action: "set_bid" | "pause" | "enable" | "set_budget" | "add_negative" | "create_keyword";
   from: string | number | null;
   to: string | number | null;
   reason: string;

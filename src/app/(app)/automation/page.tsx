@@ -29,6 +29,10 @@ const PARAM_LABEL: Record<string, string> = {
   increasePct: "Increase by (0.2 = 20%)",
   maxBudget: "Max budget ₹",
   minDaysOfCover: "Min days of stock",
+  recoverAcos: "Switch back on at ACoS ≤ (0.3 = 30%)",
+  quietDays: "Quiet for the last N days",
+  decreasePct: "Decrease by (0.2 = 20%)",
+  minBudget: "Min budget ₹",
 };
 
 export default async function Automation() {

@@ -7,7 +7,17 @@
 import { adMetrics, groupAds, productRows, ratio } from "./kpi";
 import type { Dataset, MarketplaceId, ProposedAction } from "./types";
 
-export type RuleType = "target_acos_bids" | "pause_wasted_spend" | "harvest_search_terms" | "negate_search_terms" | "budget_boost" | "inventory_guard";
+export type RuleType =
+  | "target_acos_bids"
+  | "pause_wasted_spend"
+  | "harvest_search_terms"
+  | "negate_search_terms"
+  | "budget_boost"
+  | "inventory_guard"
+  | "campaign_status"
+  | "revive_keywords"
+  | "budget_pacing"
+  | "protect_winners";
 
 export interface RuleBase {
   id: string;
@@ -22,7 +32,11 @@ export type Rule =
   | (RuleBase & { type: "harvest_search_terms"; params: { minOrders: number; maxAcos: number; bidMultiplier: number } })
   | (RuleBase & { type: "negate_search_terms"; params: { minClicks: number; maxOrders: number } })
   | (RuleBase & { type: "budget_boost"; params: { utilisation: number; maxAcos: number; increasePct: number; maxBudget: number } })
-  | (RuleBase & { type: "inventory_guard"; params: { minDaysOfCover: number } });
+  | (RuleBase & { type: "inventory_guard"; params: { minDaysOfCover: number } })
+  | (RuleBase & { type: "campaign_status"; params: { maxAcos: number; minSpend: number; recoverAcos: number; minOrders: number } })
+  | (RuleBase & { type: "revive_keywords"; params: { minOrders: number; maxAcos: number; quietDays: number; increasePct: number; maxBid: number } })
+  | (RuleBase & { type: "budget_pacing"; params: { utilisation: number; maxAcos: number; decreasePct: number; minBudget: number } })
+  | (RuleBase & { type: "protect_winners"; params: { minOrders: number } });
 
 export const RULE_DESCRIPTIONS: Record<RuleType, string> = {
   target_acos_bids: "Move each keyword's bid toward the target ACoS, capped per run.",
@@ -31,6 +45,10 @@ export const RULE_DESCRIPTIONS: Record<RuleType, string> = {
   negate_search_terms: "Add non-converting search terms as negative exact keywords.",
   budget_boost: "Raise budgets of profitable campaigns that keep running out of budget.",
   inventory_guard: "Pause ads for SKUs about to go out of stock, so spend isn't wasted.",
+  campaign_status: "Pause campaigns whose ACoS goes over your limit, and switch paused campaigns back on once their ACoS recovers.",
+  revive_keywords: "Raise bids on keywords that went quiet but converted well earlier in the period.",
+  budget_pacing: "Lower budgets of campaigns that burn through their budget at a high ACoS.",
+  protect_winners: "Whitelist: search terms and keywords with enough orders are never paused or negated by other rules.",
 };
 
 export const DEFAULT_RULES: Rule[] = [
@@ -40,14 +58,35 @@ export const DEFAULT_RULES: Rule[] = [
   { id: "r-negate", name: "Negate zero-order search terms", type: "negate_search_terms", enabled: true, marketplaces: ["amazon", "flipkart"], params: { minClicks: 20, maxOrders: 0 } },
   { id: "r-budget", name: "Boost budget-capped winners", type: "budget_boost", enabled: true, marketplaces: ["amazon", "flipkart"], params: { utilisation: 0.9, maxAcos: 0.25, increasePct: 0.2, maxBudget: 5000 } },
   { id: "r-stock", name: "Pause ads when stock is low", type: "inventory_guard", enabled: true, marketplaces: ["amazon", "flipkart"], params: { minDaysOfCover: 7 } },
+  { id: "r-status", name: "Pause campaigns over 50% ACoS", type: "campaign_status", enabled: true, marketplaces: ["amazon", "flipkart"], params: { maxAcos: 0.5, minSpend: 3000, recoverAcos: 0.3, minOrders: 3 } },
+  { id: "r-revive", name: "Revive quiet converters", type: "revive_keywords", enabled: true, marketplaces: ["amazon", "flipkart"], params: { minOrders: 2, maxAcos: 0.3, quietDays: 3, increasePct: 0.15, maxBid: 60 } },
+  { id: "r-pacing", name: "Slow down expensive budgets", type: "budget_pacing", enabled: true, marketplaces: ["amazon", "flipkart"], params: { utilisation: 0.9, maxAcos: 0.4, decreasePct: 0.2, minBudget: 200 } },
+  { id: "r-protect", name: "Protect converting search terms", type: "protect_winners", enabled: true, marketplaces: ["amazon", "flipkart"], params: { minOrders: 2 } },
 ];
+
+/** Search terms and keywords that a whitelist rule shields from pausing and negation ("marketplace|text", lower case). */
+export function protectedTerms(rules: Rule[], d: Dataset): Set<string> {
+  const out = new Set<string>();
+  for (const r of rules) {
+    if (r.type !== "protect_winners" || !r.enabled) continue;
+    const ads = d.ads.filter((a) => r.marketplaces.includes(a.marketplace));
+    const kwText = new Map(d.keywords.map((k) => [k.id, k.text]));
+    for (const [key, m] of groupAds(ads, (a) => `${a.marketplace}|${(a.searchTerm || kwText.get(a.keywordId) || "").toLowerCase()}`)) if (m.adOrders >= r.params.minOrders) out.add(key);
+    for (const [id, m] of groupAds(ads, (a) => a.keywordId)) {
+      const k = d.keywords.find((x) => x.id === id);
+      if (k && m.adOrders >= r.params.minOrders) out.add(`${k.marketplace}|${k.text.toLowerCase()}`);
+    }
+  }
+  return out;
+}
 
 const pct = (n: number | null) => (n == null ? "n/a" : `${(n * 100).toFixed(1)}%`);
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export function evaluateRule(rule: Rule, d: Dataset): ProposedAction[] {
+export function evaluateRule(rule: Rule, d: Dataset, protect: Set<string> = new Set()): ProposedAction[] {
   if (!rule.enabled) return [];
+  const isProtected = (mp: MarketplaceId, text: string) => protect.has(`${mp}|${text.toLowerCase()}`);
   const inScope = <T extends { marketplace: MarketplaceId }>(x: T) => rule.marketplaces.includes(x.marketplace);
   const ads = d.ads.filter(inScope);
   const keywords = d.keywords.filter(inScope).filter((k) => k.state === "enabled");
@@ -86,7 +125,7 @@ export function evaluateRule(rule: Rule, d: Dataset): ProposedAction[] {
       const byKw = groupAds(ads, (r) => r.keywordId);
       return keywords.flatMap((kw) => {
         const m = byKw.get(kw.id);
-        if (!m || m.spend < minSpend || m.adOrders > maxOrders) return [];
+        if (!m || m.spend < minSpend || m.adOrders > maxOrders || isProtected(kw.marketplace, kw.text)) return [];
         return [{ ...base, marketplace: kw.marketplace, entityType: "keyword" as const, entityId: kw.id, entityName: `${kw.text} [${kw.matchType}]`, action: "pause" as const, from: "enabled", to: "paused", reason: `${inr(m.spend)} spent, ${m.adOrders} orders` }];
       });
     }
@@ -113,7 +152,7 @@ export function evaluateRule(rule: Rule, d: Dataset): ProposedAction[] {
       const out: ProposedAction[] = [];
       for (const [key, m] of byTerm) {
         const [mp, campaignId, term] = key.split("|") as [MarketplaceId, string, string];
-        if (m.clicks < minClicks || m.adOrders > maxOrders) continue;
+        if (m.clicks < minClicks || m.adOrders > maxOrders || isProtected(mp, term)) continue;
         const kwExact = keywords.some((k) => k.campaignId === campaignId && k.matchType === "exact" && k.text === term);
         if (kwExact) continue; // handled by pause_wasted_spend instead
         out.push({ ...base, marketplace: mp, entityType: "negative_keyword", entityId: `${campaignId}:${term}`, entityName: `"${term}" in ${campaignId}`, action: "add_negative", from: null, to: "negative exact", reason: `${m.clicks} clicks, ${inr(m.spend)} spent, ${m.adOrders} orders` });
@@ -143,9 +182,63 @@ export function evaluateRule(rule: Rule, d: Dataset): ProposedAction[] {
           .map((c) => ({ ...base, marketplace: c.marketplace, entityType: "campaign" as const, entityId: c.id, entityName: c.name, action: "pause" as const, from: "enabled", to: "paused", reason: `${r.product.sku}: ${r.daysOfCover!.toFixed(1)} days of stock left, nothing inbound` })),
       );
     }
+
+    case "campaign_status": {
+      const { maxAcos, minSpend, recoverAcos, minOrders } = rule.params;
+      const all = d.campaigns.filter(inScope);
+      const byCamp = groupAds(ads, (r) => r.campaignId);
+      return all.flatMap((c): ProposedAction[] => {
+        const m = byCamp.get(c.id);
+        if (!m) return [];
+        if (c.state === "enabled" && m.spend >= minSpend && (m.acos == null || m.acos > maxAcos)) {
+          return [{ ...base, marketplace: c.marketplace, entityType: "campaign" as const, entityId: c.id, entityName: c.name, action: "pause" as const, from: "enabled", to: "paused", reason: `ACoS ${pct(m.acos)} over the ${pct(maxAcos)} limit on ${inr(m.spend)} spend` }];
+        }
+        if (c.state === "paused" && m.acos != null && m.acos <= recoverAcos && m.adOrders >= minOrders) {
+          return [{ ...base, marketplace: c.marketplace, entityType: "campaign" as const, entityId: c.id, entityName: c.name, action: "enable" as const, from: "paused", to: "enabled", reason: `Recovered: ${m.adOrders} orders at ${pct(m.acos)} ACoS` }];
+        }
+        return [];
+      });
+    }
+
+    case "revive_keywords": {
+      const { minOrders, maxAcos, quietDays, increasePct, maxBid } = rule.params;
+      const dates = Array.from(new Set(ads.map((a) => a.date))).sort();
+      if (dates.length <= quietDays) return [];
+      const cutoff = dates[dates.length - quietDays];
+      const before = groupAds(ads.filter((a) => a.date < cutoff), (r) => r.keywordId);
+      const recent = groupAds(ads.filter((a) => a.date >= cutoff), (r) => r.keywordId);
+      return keywords.flatMap((kw) => {
+        const m = before.get(kw.id);
+        const now = recent.get(kw.id);
+        if (!m || m.adOrders < minOrders || m.acos == null || m.acos > maxAcos) return [];
+        const expectedClicks = (m.clicks / Math.max(1, dates.length - quietDays)) * quietDays;
+        if ((now?.clicks ?? 0) > expectedClicks * 0.3) return [];
+        const to = round2(Math.min(maxBid, kw.bid * (1 + increasePct)));
+        if (to <= kw.bid) return [];
+        return [{ ...base, marketplace: kw.marketplace, entityType: "keyword" as const, entityId: kw.id, entityName: `${kw.text} [${kw.matchType}]`, action: "set_bid" as const, from: kw.bid, to, reason: `${m.adOrders} orders at ${pct(m.acos)} ACoS, but only ${now?.clicks ?? 0} clicks in the last ${quietDays} days` }];
+      });
+    }
+
+    case "budget_pacing": {
+      const { utilisation, maxAcos, decreasePct, minBudget } = rule.params;
+      const days = new Set(ads.map((a) => a.date)).size || 1;
+      return campaigns.flatMap((c) => {
+        const m = adMetrics(ads.filter((a) => a.campaignId === c.id));
+        const used = ratio(m.spend / days, c.dailyBudget) ?? 0;
+        if (used < utilisation || (m.acos != null && m.acos <= maxAcos)) return [];
+        const to = Math.max(minBudget, Math.round((c.dailyBudget * (1 - decreasePct)) / 50) * 50);
+        if (to >= c.dailyBudget) return [];
+        return [{ ...base, marketplace: c.marketplace, entityType: "campaign" as const, entityId: c.id, entityName: c.name, action: "set_budget" as const, from: c.dailyBudget, to, reason: `Using ${pct(used)} of budget at ${pct(m.acos)} ACoS` }];
+      });
+    }
+
+    case "protect_winners":
+      // Changes nothing itself; other rules skip the terms it protects.
+      return [];
   }
 }
 
 export function evaluateAll(rules: Rule[], d: Dataset): { rule: Rule; actions: ProposedAction[] }[] {
-  return rules.map((rule) => ({ rule, actions: evaluateRule(rule, d) }));
+  const protect = protectedTerms(rules, d);
+  return rules.map((rule) => ({ rule, actions: evaluateRule(rule, d, protect) }));
 }

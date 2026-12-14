@@ -4,6 +4,7 @@ import { parseISODate } from "./dates";
 import { applyTagFilter, tagsFor } from "./services/tags";
 import { parseFilters } from "./filters";
 import { loadWorkspaceDataset } from "./services/dataset";
+import { listViews } from "./services/saved-views";
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -17,7 +18,7 @@ export async function loadPage(searchParams: SearchParams, opts: { previous?: bo
     loadWorkspaceDataset(ctx.db, ctx.workspace.id, filters.range, filters.marketplaces),
     opts.previous ? loadWorkspaceDataset(ctx.db, ctx.workspace.id, filters.compare, filters.marketplaces) : Promise.resolve(null),
   ]);
-  const tags = await tagsFor(ctx.db, ctx.workspace.id);
+  const [tags, views] = await Promise.all([tagsFor(ctx.db, ctx.workspace.id), listViews(ctx.db, ctx.workspace.id, ctx.user.id).catch(() => [])]);
   const cur = applyTagFilter(current, tags, filters.tag);
   const prev = previous ? applyTagFilter(previous, tags, filters.tag) : null;
   return {
@@ -26,6 +27,7 @@ export async function loadPage(searchParams: SearchParams, opts: { previous?: bo
     current: cur,
     previous: prev,
     tags,
+    views: views.map((v) => ({ id: v.id, name: v.name, path: v.path, query: v.query })),
     rangeLabel: `${fmt(filters.range.from)} – ${fmt(filters.range.to)}`,
     compareLabel: `${fmt(filters.compare.from)} – ${fmt(filters.compare.to)}`,
   };

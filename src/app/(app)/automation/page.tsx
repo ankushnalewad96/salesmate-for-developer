@@ -1,6 +1,6 @@
 import { applyRuleAction, updateRuleAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
-import { requireContext } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
 import { MARKETPLACE_LABEL } from "@/lib/format";
 import { RULE_DESCRIPTIONS } from "@/lib/rules";
 import { previewRule } from "@/lib/services/automation";
@@ -29,10 +29,14 @@ const PARAM_LABEL: Record<string, string> = {
   increasePct: "Increase by (0.2 = 20%)",
   maxBudget: "Max budget ₹",
   minDaysOfCover: "Min days of stock",
+  recoverAcos: "Switch back on at ACoS ≤ (0.3 = 30%)",
+  quietDays: "Quiet for the last N days",
+  decreasePct: "Decrease by (0.2 = 20%)",
+  minBudget: "Min budget ₹",
 };
 
 export default async function Automation() {
-  const { db, workspace } = await requireContext();
+  const { db, workspace } = await requireStaff();
   const rules = await listRules(db, workspace.id);
   const previews = await Promise.all(rules.map((r) => previewRule(db, workspace.id, r)));
   const log = await recentActions(db, workspace.id, 50);

@@ -49,7 +49,10 @@ export default async function Targeting({ searchParams }: { searchParams: Promis
             <tbody>
               {rows.map((r) => (
                 <tr key={r.key}>
-                  <td className="left">{r.target}</td>
+                  <td className="left">
+                    {r.target}
+                    {r.duplicates > 1 && <div><span className="status warning" title="The same keyword and match type is in more than one enabled campaign, so they bid against each other">Duplicate in {r.duplicates} campaigns</span></div>}
+                  </td>
                   <td className="left">{r.matchType}</td>
                   <td className="left muted">{r.campaign}</td>
                   <td className="left">{MARKETPLACE_LABEL[r.mp]}</td>

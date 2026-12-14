@@ -20,6 +20,8 @@ export const sessions = pgTable(
     id: text("id").primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set when a platform super admin opened this session to view the app as the user (support) */
+    impersonatorId: uuid("impersonator_id").references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -39,8 +41,12 @@ export const memberships = pgTable(
   {
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    /** owner/admin manage stores, team and settings; member can upload, sync and apply rules; viewer is read-only */
-    role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull().default("member"),
+    /**
+     * owner: billing and deleting the workspace, plus everything admin can do.
+     * admin: team, clients, stores and settings. member ("Manager"): uploads, syncs, rules, boards.
+     * viewer ("Analyst"): read-only. client: the brand's own read-only login (reports only).
+     */
+    role: text("role", { enum: ["owner", "admin", "member", "viewer", "client"] }).notNull().default("member"),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index("memberships_user_idx").on(t.userId)],
@@ -249,7 +255,7 @@ export const syncRuns = pgTable(
 /** One subscription per billing owner (a seller, or an agency covering its client workspaces). */
 export const subscriptions = pgTable("subscriptions", {
   ownerId: uuid("owner_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  plan: text("plan", { enum: ["trial", "starter", "growth", "agency"] }).notNull().default("trial"),
+  plan: text("plan", { enum: ["trial", "free", "starter", "growth", "agency"] }).notNull().default("trial"),
   status: text("status", { enum: ["trialing", "active", "past_due", "cancelled", "expired"] }).notNull().default("trialing"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
@@ -257,6 +263,11 @@ export const subscriptions = pgTable("subscriptions", {
   pendingPlan: text("pending_plan"),
   provider: text("provider"),
   providerSubscriptionId: text("provider_subscription_id").unique(),
+  /** Set by a platform super admin: the account and all its workspaces are locked */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
+  /** Agency white-label: shown instead of the product name to everyone in the owner's workspaces */
+  branding: jsonb("branding").$type<Branding>(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
 });
@@ -268,7 +279,7 @@ export const invites = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
-    role: text("role", { enum: ["admin", "member", "viewer"] }).notNull().default("member"),
+    role: text("role", { enum: ["admin", "member", "viewer", "client"] }).notNull().default("member"),
     invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -342,4 +353,64 @@ export const boards = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("boards_workspace_idx").on(t.workspaceId)],
+);
+
+export interface Branding {
+  name?: string;
+  logoUrl?: string;
+  /** Accent colour, #rrggbb */
+  color?: string;
+  supportEmail?: string;
+}
+
+// ---------- developer API, saved views, scheduled reports ----------
+
+/** Keys for the public REST API (/api/v1) and the MCP endpoint. Only a SHA-256 hash is stored. */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** First characters of the key, shown so people can tell keys apart */
+    prefix: text("prefix").notNull(),
+    hash: text("hash").notNull().unique(),
+    scope: text("scope", { enum: ["read", "write"] }).notNull().default("read"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("api_keys_workspace_idx").on(t.workspaceId)],
+);
+
+/** A person's saved filter presets ("Amazon, last 7 days, tag Diwali") for any report page. */
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    path: text("path").notNull(),
+    query: text("query").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_views_ws_user_idx").on(t.workspaceId, t.userId, t.path)],
+);
+
+/** Weekly or monthly performance report emailed to a list of people. */
+export const reportSchedules = pgTable(
+  "report_schedules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    frequency: text("frequency", { enum: ["weekly", "monthly"] }).notNull().default("weekly"),
+    recipients: jsonb("recipients").$type<string[]>().notNull().default([]),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("report_schedules_ws_idx").on(t.workspaceId)],
 );

@@ -225,15 +225,17 @@ export class AmazonConnector implements MarketplaceConnector {
     const bidAg = actions.filter((a) => a.action === "set_bid" && a.entityId.startsWith("adgroup:"));
     const pauseKw = actions.filter((a) => a.action === "pause" && a.entityType === "keyword" && !a.entityId.startsWith("adgroup:"));
     const pauseCamp = actions.filter((a) => a.action === "pause" && a.entityType === "campaign");
+    const enableCamp = actions.filter((a) => a.action === "enable" && a.entityType === "campaign");
     const budget = actions.filter((a) => a.action === "set_budget");
     const negatives = actions.filter((a) => a.action === "add_negative");
     const creates = actions.filter((a) => a.action === "create_keyword");
-    const handled = new Set([...bidKw, ...bidAg, ...pauseKw, ...pauseCamp, ...budget, ...negatives, ...creates]);
+    const handled = new Set([...bidKw, ...bidAg, ...pauseKw, ...pauseCamp, ...enableCamp, ...budget, ...negatives, ...creates]);
 
     await run(bidKw, () => ads.updateKeywords(bidKw.map((a) => ({ keywordId: a.entityId, bid: Number(a.to) }))));
     await run(bidAg, () => ads.updateAdGroups(bidAg.map((a) => ({ adGroupId: a.entityId.slice("adgroup:".length), defaultBid: Number(a.to) }))));
     await run(pauseKw, () => ads.updateKeywords(pauseKw.map((a) => ({ keywordId: a.entityId, state: "PAUSED" as const }))));
     await run(pauseCamp, () => ads.updateCampaigns(pauseCamp.map((a) => ({ campaignId: a.entityId, state: "PAUSED" as const }))));
+    await run(enableCamp, () => ads.updateCampaigns(enableCamp.map((a) => ({ campaignId: a.entityId, state: "ENABLED" as const }))));
     await run(budget, () => ads.updateCampaigns(budget.map((a) => ({ campaignId: a.entityId, budget: { budget: Number(a.to), budgetType: "DAILY" as const } }))));
     await run(negatives, () =>
       ads.createCampaignNegatives(

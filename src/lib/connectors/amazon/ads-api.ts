@@ -167,7 +167,7 @@ export class AdsApiClient {
   updateAdGroups(adGroups: { adGroupId: string; defaultBid: number }[]) {
     return this.call<{ adGroups: MultiStatus }>("PUT", "/sp/adGroups", { adGroups }, MEDIA.adGroup).then((r) => r.adGroups);
   }
-  updateCampaigns(campaigns: ({ campaignId: string; budget: { budget: number; budgetType: "DAILY" } } | { campaignId: string; state: "PAUSED" })[]) {
+  updateCampaigns(campaigns: ({ campaignId: string; budget: { budget: number; budgetType: "DAILY" } } | { campaignId: string; state: "PAUSED" | "ENABLED" })[]) {
     return this.call<{ campaigns: MultiStatus }>("PUT", "/sp/campaigns", { campaigns }, MEDIA.campaign).then((r) => r.campaigns);
   }
   createCampaignNegatives(items: { campaignId: string; keywordText: string }[]) {

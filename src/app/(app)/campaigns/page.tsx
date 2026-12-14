@@ -1,3 +1,4 @@
+import { atLeast } from "@/lib/roles";
 import { tagAction } from "@/app/actions/workspace";
 import { MultiTrendChart } from "@/components/Charts";
 import { fmtKind } from "@/lib/format";
@@ -43,7 +44,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
 
       <form action={tagAction} className="card">
         <h2>Campaign performance</h2>
-        <TagBar entityType="campaign" tags={tags.all} noun="campaigns" />
+        <TagBar entityType="campaign" tags={tags.all} noun="campaigns" readOnly={!atLeast(page.workspace.role, "member")} />
         <div className="table-wrap">
           <table>
             <thead>

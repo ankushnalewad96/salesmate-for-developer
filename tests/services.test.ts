@@ -13,6 +13,7 @@ import { addReportFile, connectorForStore, listStores, saveCredentials } from "@
 import { syncStore, syncWorkspace } from "@/lib/services/sync";
 import { stores } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { DEFAULT_RULES } from "@/lib/rules";
 
 let db: DB;
 /** Tests that need data use the sample connector, as demo workspaces do. */
@@ -44,7 +45,7 @@ describe("accounts and sessions", () => {
     expect(await syncWorkspace(db, workspace.id)).toEqual([]);
     const d = await loadWorkspaceDataset(db, workspace.id, lastNDays(90));
     expect([d.products.length, d.sales.length, d.ads.length, d.campaigns.length]).toEqual([0, 0, 0, 0]);
-    expect(await listRules(db, workspace.id)).toHaveLength(6);
+    expect(await listRules(db, workspace.id)).toHaveLength(DEFAULT_RULES.length);
     await expect(signUp(db, { email: "seller@example.com", password: "password123" })).rejects.toThrow(AuthError);
   });
   it("signs in, creates and revokes sessions", async () => {

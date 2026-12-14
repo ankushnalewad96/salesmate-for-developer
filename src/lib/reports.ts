@@ -94,10 +94,15 @@ export function targetingReport(cur: Dataset, prev: Dataset | null, q = "") {
   const key = (r: AdDaily) => r.keywordId || `campaign:${r.campaignId}`;
   const label = (r: AdDaily) => kw.get(r.keywordId)?.text ?? "";
   const keep = (r: AdDaily) => matches(q, label(r), camp.get(r.campaignId)?.name);
+  // The same keyword and match type live in more than one enabled campaign: they bid against each other.
+  const dupKey = (k: { marketplace: string; text: string; matchType: string }) => `${k.marketplace}|${k.text.toLowerCase()}|${k.matchType}`;
+  const copies = new Map<string, number>();
+  for (const k of cur.keywords) if (k.state === "enabled" && k.matchType !== "auto") copies.set(dupKey(k), (copies.get(dupKey(k)) ?? 0) + 1);
   return withPrevious(groupAds(cur.ads.filter(keep), key), prev ? groupAds(prev.ads.filter(keep), key) : null).map((r) => {
     const k = kw.get(r.key);
     const c = camp.get(k?.campaignId ?? r.key.replace(/^campaign:/, ""));
-    return { ...r, target: k?.text ?? "(campaign total)", matchType: k?.matchType ?? "", bid: k?.bid ?? null, campaign: c?.name ?? "", mp: (k?.marketplace ?? c?.marketplace ?? "amazon") as MarketplaceId };
+    const duplicates = k && k.matchType !== "auto" ? (copies.get(dupKey(k)) ?? 1) : 1;
+    return { ...r, target: k?.text ?? "(campaign total)", matchType: k?.matchType ?? "", bid: k?.bid ?? null, campaign: c?.name ?? "", mp: (k?.marketplace ?? c?.marketplace ?? "amazon") as MarketplaceId, duplicates };
   });
 }
 
@@ -171,4 +176,40 @@ export function salesTrend(sales: SalesDaily[], ads: AdDaily[], range: { from: s
   }
   for (const p of out.values()) p.organic = Math.max(0, p.revenue - p.adSales);
   return Array.from(out.values());
+}
+
+export type PairVerdict = "good" | "bad" | "watch";
+
+/**
+ * Good & bad pairs: every product × search term combination with ads on it.
+ * Good pairs sell at or under the target ACoS; bad pairs take clicks without orders,
+ * or sell at more than twice the target. Scale the good, negate the bad.
+ */
+export function pairsReport(cur: Dataset, prev: Dataset | null, q = "", targetAcos = 0.25) {
+  const product = new Map(cur.products.map((p) => [`${p.marketplace}|${p.sku}`, p]));
+  const kw = new Map(cur.keywords.map((k) => [k.id, k]));
+  const term = (r: AdDaily) => r.searchTerm || kw.get(r.keywordId)?.text || "";
+  const key = (r: AdDaily) => `${r.marketplace}|${r.sku}|${term(r)}`;
+  const keep = (r: AdDaily) => !!r.sku && !!term(r) && matches(q, term(r), r.sku, product.get(`${r.marketplace}|${r.sku}`)?.title);
+  const campaigns = new Map<string, Set<string>>();
+  for (const r of cur.ads) if (keep(r)) (campaigns.get(key(r)) ?? campaigns.set(key(r), new Set()).get(key(r))!).add(r.campaignId);
+  return withPrevious(groupAds(cur.ads.filter(keep), key), prev ? groupAds(prev.ads.filter(keep), key) : null).map((r) => {
+    const [mp, sku, ...rest] = r.key.split("|");
+    const t = rest.join("|");
+    const p = product.get(`${mp}|${sku}`);
+    const m = r.m;
+    let verdict: PairVerdict = "watch";
+    let reason = "Not enough data to judge yet";
+    if (m.adOrders === 0 && m.clicks >= 10) {
+      verdict = "bad";
+      reason = `${m.clicks} clicks, no orders`;
+    } else if (m.acos != null && m.acos > targetAcos * 2 && m.spend >= 200) {
+      verdict = "bad";
+      reason = `ACoS ${(m.acos * 100).toFixed(0)}%, more than twice the ${(targetAcos * 100).toFixed(0)}% target`;
+    } else if (m.acos != null && m.acos <= targetAcos && m.adOrders >= 2) {
+      verdict = "good";
+      reason = `${m.adOrders} orders at ${(m.acos * 100).toFixed(0)}% ACoS`;
+    }
+    return { ...r, mp: mp as MarketplaceId, sku, term: t, title: p?.title ?? sku, asin: p?.listingId ?? "", campaigns: campaigns.get(r.key)?.size ?? 0, verdict, reason };
+  });
 }

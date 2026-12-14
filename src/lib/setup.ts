@@ -35,12 +35,26 @@ export function missingSetup(): SetupItem[] {
       how: "Settings → Environment Variables. Any random string of 16+ characters (run: openssl rand -hex 24).",
     });
   }
+  if (!process.env.RESEND_API_KEY) {
+    out.push({
+      key: "RESEND_API_KEY, REPORT_FROM_EMAIL",
+      why: "Sends the weekly and monthly performance reports sellers schedule in Settings → Email reports.",
+      how: "resend.com → API Keys → Create (free tier). Verify your domain there, then set REPORT_FROM_EMAIL to e.g. Reports <reports@yourdomain.com>.",
+    });
+  }
   return out;
 }
 
 /** Settings that unlock optional features: shown on /setup but never block the site. */
 export function optionalSetup(): SetupItem[] {
   const out: SetupItem[] = [];
+  if (!process.env.SUPER_ADMIN_EMAILS) {
+    out.push({
+      key: "SUPER_ADMIN_EMAILS",
+      why: "Opens the platform admin panel at /admin for you: every customer, their plan and usage, MRR, trials, suspending accounts and viewing the app as a customer for support.",
+      how: "Your own account email (sign up first). Separate several with commas.",
+    });
+  }
   if (!llmConfigured()) {
     out.push({
       key: "AI_API_KEY",

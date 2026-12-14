@@ -3,7 +3,7 @@ import { apiContext } from "@/lib/auth/session";
 import { toCsv } from "@/lib/connectors/xlsx";
 import { parseFilters } from "@/lib/filters";
 import type { AdMetrics } from "@/lib/kpi";
-import { advertisedProductReport, campaignReport, salesDistribution, searchTermReport, targetingReport } from "@/lib/reports";
+import { advertisedProductReport, campaignReport, pairsReport, salesDistribution, searchTermReport, targetingReport } from "@/lib/reports";
 import { loadWorkspaceDataset } from "@/lib/services/dataset";
 import { applyTagFilter, tagsFor } from "@/lib/services/tags";
 import { explorerRows, inventoryPlan, scpReport, sqpReport, STOCK_LABEL } from "@/lib/retail";
@@ -57,6 +57,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
 
   let rows: string[][];
   switch (report) {
+    case "pairs": {
+      const target = Math.min(1, Math.max(0.05, Number(sp.target) / 100 || 0.25));
+      rows = [
+        ["Product", "SKU", "ASIN/FSN", "Search term", "Marketplace", "Verdict", "Reason", "Campaigns", ...AD_HEAD],
+        ...pairsReport(cur, prev, f.q, target).map((r) => [r.title, r.sku, r.asin, r.term, r.mp, r.verdict, r.reason, String(r.campaigns), ...adCols(r.m, r.prev)]),
+      ];
+      break;
+    }
     case "campaigns":
       rows = [["Campaign", "Marketplace", "Type", "State", "Daily budget", ...AD_HEAD], ...campaignReport(cur, prev, f.q).map((r) => [r.c.name, r.c.marketplace, r.c.type, r.c.state, r2(r.c.dailyBudget), ...adCols(r.m, r.prev)])];
       break;

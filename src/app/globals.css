@@ -258,3 +258,14 @@ details.past summary { cursor: pointer; }
 .widget-actions button { border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 4px; }
 .widget-actions button:hover { background: var(--surface-2); color: var(--text-primary); }
 .big-number { font-size: 28px; font-weight: 600; margin: 8px 0 4px; }
+
+/* saved views */
+.saved-views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 13px; }
+.saved-views .chip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border, #d1d5db); border-radius: 999px; padding: 1px 4px 1px 10px; }
+.saved-views .chip.on { border-color: var(--accent); }
+.saved-views .chip-x { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; font-size: 14px; padding: 0 4px; }
+.saved-views .chip-x:hover { opacity: 1; }
+.saved-views input[name="name"] { width: 180px; }
+.secret { display: block; padding: 8px 10px; border-radius: 6px; background: var(--muted-bg, rgba(127,127,127,.12)); word-break: break-all; user-select: all; margin: 8px 0; }
+.brand img { max-height: 28px; max-width: 140px; display: block; margin-bottom: 4px; }
+pre.code { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 12px; white-space: pre; }

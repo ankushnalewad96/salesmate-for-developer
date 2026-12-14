@@ -22,7 +22,15 @@ export async function seedDefaultRules(db: DB, workspaceId: string) {
 }
 
 export async function listRules(db: DB, workspaceId: string): Promise<StoredRule[]> {
-  const rows = await db.select().from(rulesTable).where(eq(rulesTable.workspaceId, workspaceId)).orderBy(asc(rulesTable.sortOrder), asc(rulesTable.createdAt));
+  let rows = await db.select().from(rulesTable).where(eq(rulesTable.workspaceId, workspaceId)).orderBy(asc(rulesTable.sortOrder), asc(rulesTable.createdAt));
+  // Workspaces created before a rule type existed get it added (preview only until someone applies it).
+  const missing = DEFAULT_RULES.map((r, i) => ({ r, i })).filter(({ r }) => !rows.some((x) => x.type === r.type));
+  if (rows.length && missing.length) {
+    await db.insert(rulesTable).values(
+      missing.map(({ r, i }) => ({ workspaceId, name: r.name, type: r.type, enabled: r.enabled, autoApply: false, marketplaces: r.marketplaces, params: r.params as Record<string, number>, sortOrder: i })),
+    );
+    rows = await db.select().from(rulesTable).where(eq(rulesTable.workspaceId, workspaceId)).orderBy(asc(rulesTable.sortOrder), asc(rulesTable.createdAt));
+  }
   return rows.map(
     (r) =>
       ({

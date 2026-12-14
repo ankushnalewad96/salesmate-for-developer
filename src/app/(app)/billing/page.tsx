@@ -1,7 +1,7 @@
-import { cancelSubscriptionAction, refreshBillingAction, subscribeAction } from "@/app/actions/billing";
+import { cancelSubscriptionAction, chooseFreeAction, refreshBillingAction, subscribeAction } from "@/app/actions/billing";
 import { ActionForm } from "@/components/ActionForm";
 import { PricingTable } from "@/components/PricingTable";
-import { requireContext } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { entitlementsForOwner, ownerOf, usageForOwner } from "@/lib/services/billing";
 
@@ -11,7 +11,7 @@ const STATUS_LABEL = { trialing: "Free trial", active: "Active", past_due: "Paym
 const date = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "");
 
 export default async function Billing({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { db, user, workspace } = await requireContext();
+  const { db, user, workspace } = await requireStaff();
   const { notice } = await searchParams;
   const ownerId = await ownerOf(db, workspace.id);
   const managesOwn = ownerId === user.id;
@@ -50,7 +50,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           </div>
           <div>
             <div className="muted">{status === "trialing" ? "Trial ends" : status === "cancelled" ? "Access until" : "Renews"}</div>
-            <div>{date(status === "trialing" ? ent.trialEndsAt : ent.currentPeriodEnd) || "—"}</div>
+            <div>{ent.planId === "free" ? "Never (free)" : date(status === "trialing" ? ent.trialEndsAt : ent.currentPeriodEnd) || "—"}</div>
           </div>
           {sub?.pendingPlan && status !== "active" && (
             <div>
@@ -79,11 +79,13 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
       <PricingTable
         current={status === "active" || status === "cancelled" ? ent.planId : undefined}
         action={(plan) =>
-          managesOwn ? (
+          !managesOwn ? null : plan === "free" ? (
+            <ActionForm action={chooseFreeAction} submit="Switch to Free" />
+          ) : (
             <ActionForm action={subscribeAction} submit={status === "active" ? `Switch to ${PLANS[plan].name}` : `Choose ${PLANS[plan].name}`}>
               <input type="hidden" name="plan" value={plan} />
             </ActionForm>
-          ) : null
+          )
         }
       />
       <p className="muted">Payments are handled by Razorpay (UPI AutoPay, cards, net banking). Razorpay emails a receipt after each charge.</p>

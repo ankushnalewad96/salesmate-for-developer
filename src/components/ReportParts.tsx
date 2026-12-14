@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { syncWorkspaceAction } from "@/app/actions/workspace";
+import { atLeast } from "@/lib/roles";
 import { FilterBar } from "@/components/FilterBar";
+import { SavedViews } from "@/components/SavedViews";
 import { fmtKind } from "@/lib/format";
 import { delta, type AdMetrics } from "@/lib/kpi";
 import { signedPct } from "@/lib/format";
@@ -35,9 +37,11 @@ export function ReportHeader({ page, title, sub, exportReport, sp, allowed, sear
           {sub && <p className="sub">{sub}</p>}
         </div>
         <div className="report-actions">
-          <form action={syncWorkspaceAction}>
-            <button className="btn secondary" title="Pull the latest data from every connected store">Sync now</button>
-          </form>
+          {atLeast(page.workspace.role, "member") && (
+            <form action={syncWorkspaceAction}>
+              <button className="btn secondary" title="Pull the latest data from every connected store">Sync now</button>
+            </form>
+          )}
           {exportReport && (
             <a className="btn secondary" href={hrefWith(`/api/export/${exportReport}`, sp, {})} download>
               Export CSV
@@ -59,6 +63,7 @@ export function ReportHeader({ page, title, sub, exportReport, sp, allowed, sear
           q={filters.q}
           searchPlaceholder={searchPlaceholder}
         />
+        <SavedViews views={page.views} />
       </Suspense>
     </>
   );
@@ -128,7 +133,8 @@ export function TotalsRow({ m, cols, leading }: { m: AdMetrics; cols: MetricKey[
 export type { Page };
 
 /** Controls above a taggable table; the page wraps them and the table in <form action={tagAction}>. */
-export function TagBar({ entityType, tags, noun }: { entityType: "campaign" | "product"; tags: string[]; noun: string }) {
+export function TagBar({ entityType, tags, noun, readOnly }: { entityType: "campaign" | "product"; tags: string[]; noun: string; readOnly?: boolean }) {
+  if (readOnly) return null;
   return (
     <div className="tag-bar">
       <input type="hidden" name="entityType" value={entityType} />

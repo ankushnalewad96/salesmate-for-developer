@@ -150,9 +150,13 @@ describe("team", () => {
   });
 
   it("checks roles", () => {
-    expect(roleError("viewer", "member")).toMatch(/can't/);
-    expect(roleError("member", "member")).toBeNull();
-    expect(roleError("member", "admin")).toMatch(/can't/);
-    expect(roleError("owner", "admin")).toBeNull();
+    const ws = (role: string, suspended: string | null = null) => ({ role, suspended });
+    expect(roleError(ws("viewer"), "member")).toMatch(/Analyst\) can't/);
+    expect(roleError(ws("client"), "viewer")).toMatch(/can't/);
+    expect(roleError(ws("member"), "member")).toBeNull();
+    expect(roleError(ws("member"), "admin")).toMatch(/can't/);
+    expect(roleError(ws("owner"), "admin")).toBeNull();
+    expect(roleError(ws("admin"), "owner")).toMatch(/workspace owner/);
+    expect(roleError(ws("owner", ""), "member")).toMatch(/suspended/);
   });
 });

@@ -8,7 +8,7 @@ export const maxDuration = 300;
 export async function POST() {
   const ctx = await apiContext();
   if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  const denied = roleError(ctx.workspace.role, "member");
+  const denied = roleError(ctx.workspace, "member");
   if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   return NextResponse.json({ results: await syncWorkspace(ctx.db, ctx.workspace.id) });
 }

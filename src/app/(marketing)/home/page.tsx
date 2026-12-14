@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PricingTable } from "@/components/PricingTable";
+import { applyPlanOverridesForPublicPage } from "@/lib/services/billing";
 import { demoAction } from "@/app/actions/auth";
 import { TRIAL_DAYS } from "@/lib/billing/plans";
 import { BRAND } from "@/lib/brand";
@@ -25,7 +26,11 @@ const FAQ = [
   ["How does billing work?", `Start with a ${TRIAL_DAYS}-day free trial, no card needed. Then pay monthly via UPI AutoPay or card through Razorpay. Cancel any time.`],
 ] as const;
 
-export default function Home() {
+// Re-rendered at most once a minute so plan prices edited in the admin panel show up.
+export const revalidate = 60;
+
+export default async function Home() {
+  await applyPlanOverridesForPublicPage();
   return (
     <main>
       <section className="mk-hero">
@@ -65,7 +70,7 @@ export default function Home() {
 
       <section id="pricing" className="mk-section">
         <h2>Simple pricing</h2>
-        <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>Start free trial</Link>} />
+        <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>{plan === "free" ? "Start free" : "Start free trial"}</Link>} />
       </section>
 
       <section className="mk-section">

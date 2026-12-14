@@ -16,6 +16,10 @@ import { MARKETPLACES, type MarketplaceId } from "@/lib/types";
 import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
 import { reportText } from "@/lib/connectors/xlsx";
 import { addDays, today } from "@/lib/dates";
+import { demoOnly } from "@/lib/setup";
+
+/** Without a database each server instance has its own memory, so a seller's own data would vanish. */
+const DEMO_ONLY = "This site is running in demo mode because no database is connected, so your own reports and marketplace keys can't be saved yet. The site owner needs to connect a database (see /setup).";
 
 export type ActionState = { ok?: string; error?: string } | undefined;
 
@@ -30,6 +34,7 @@ async function guard<T>(fn: () => Promise<T>, ok: string | (() => string), paths
 }
 
 export async function saveCredentialsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  if (demoOnly()) return { error: DEMO_ONLY };
   const { db, workspace } = await requireContext();
   const denied = roleError(workspace.role, "admin");
   if (denied) return { error: denied };
@@ -66,6 +71,7 @@ export async function syncNowAction(_: ActionState, form: FormData): Promise<Act
 }
 
 export async function uploadReportAction(_: ActionState, form: FormData): Promise<ActionState> {
+  if (demoOnly()) return { error: DEMO_ONLY };
   const { db, workspace } = await requireContext();
   const denied = roleError(workspace.role, "member");
   if (denied) return { error: denied };

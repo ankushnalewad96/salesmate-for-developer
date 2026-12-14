@@ -1,7 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { AiQuotaError, aiEnabled, aiQuota, ask } from "@/lib/ai/assistant";
 import { buildSnapshot } from "@/lib/ai/context";
+import { LlmError } from "@/lib/ai/llm";
 import { apiContext } from "@/lib/auth/session";
 import { parseFilters } from "@/lib/filters";
 import { sqpView } from "@/lib/services/brand-analytics";
@@ -20,7 +20,7 @@ interface Body {
 export async function POST(req: Request) {
   const ctx = await apiContext();
   if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  if (!aiEnabled()) return NextResponse.json({ error: "The AI assistant isn't set up on this server yet (ANTHROPIC_API_KEY is missing)." }, { status: 503 });
+  if (!aiEnabled()) return NextResponse.json({ error: "The AI assistant isn't set up on this server yet (AI_API_KEY is missing)." }, { status: 503 });
   const body = (await req.json().catch(() => ({}))) as Body;
   const question = typeof body.question === "string" ? body.question.trim().slice(0, 2000) : "";
   if (!question) return NextResponse.json({ error: "Ask a question" }, { status: 400 });
@@ -56,14 +56,14 @@ export async function POST(req: Request) {
         const msg =
           e instanceof AiQuotaError
             ? e.message
-            : e instanceof Anthropic.RateLimitError
-              ? "The assistant is busy right now. Try again in a minute."
-              : e instanceof Anthropic.AuthenticationError
-                ? "The AI key on this server is invalid. Ask the admin to check ANTHROPIC_API_KEY."
-                : e instanceof Anthropic.APIError
-                  ? `The AI service returned an error (${e.status ?? "network"}). Try again.`
+            : e instanceof LlmError && e.status === 429
+              ? "The assistant is busy right now (the AI provider's rate limit). Try again in a minute."
+              : e instanceof LlmError && (e.status === 401 || e.status === 403)
+                ? "The AI key on this server is invalid. Ask the admin to check AI_API_KEY."
+                : e instanceof LlmError
+                  ? `The AI service returned an error${e.status ? ` (${e.status})` : ""}: ${e.message}`
                   : "Something went wrong while answering. Try again.";
-        if (!(e instanceof AiQuotaError) && !(e instanceof Anthropic.APIError)) console.error("ai/ask", e);
+        if (!(e instanceof AiQuotaError)) console.error("ai/ask", e);
         controller.enqueue(enc.encode(`\n\n⚠ ${msg}`));
         controller.close();
       }

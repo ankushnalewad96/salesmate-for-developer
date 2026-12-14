@@ -281,3 +281,48 @@ export function sampleAds(mp: MarketplaceId, range: DateRange): AdDaily[] {
   }
   return rows;
 }
+
+const csvRow = (cells: (string | number)[]) => cells.map((c) => `"${c}"`).join(",");
+
+/**
+ * Sample Brand Analytics reports for one week, in Amazon's column layout (without the
+ * preamble line), so the demo's Search Query and Search Catalog pages have data.
+ * Each query gets a share profile so every signal (visibility, click and conversion gaps,
+ * winning) shows up.
+ */
+export function sampleBrandAnalytics(week: { from: string; to: string }): { sqp: string; scp: string } {
+  const amazon = sampleProducts("amazon");
+  const profiles = [
+    // [impression share, click share, cart share, purchase share]
+    [0.04, 0.09, 0.11, 0.13], // visibility gap: shoppers who see it buy it
+    [0.22, 0.08, 0.08, 0.07], // click gap: seen but not clicked
+    [0.18, 0.2, 0.12, 0.06], // conversion gap: clicked but not bought
+    [0.2, 0.24, 0.26, 0.3], // winning
+  ];
+  const sqp = [
+    csvRow(["Search Query", "Search Query Score", "Search Query Volume", "Impressions: Total Count", "Impressions: Brand Count", "Clicks: Total Count", "Clicks: Brand Count", "Cart Adds: Total Count", "Cart Adds: Brand Count", "Purchases: Total Count", "Purchases: Brand Count", "Reporting Date"]),
+  ];
+  let score = 0;
+  const queries = CATALOG.flatMap((c) => c.keywords.map((k, i) => ({ k, i, c })));
+  for (const { k, i, c } of queries) {
+    const r = rng(`sqp:${k}:${week.to}`);
+    const volume = Math.round(c.baseDailyUnits * 7 * (60 - i * 15) * (0.9 + r() * 0.2));
+    const share = profiles[(hash(k) + i) % profiles.length].map((s) => s * (0.85 + r() * 0.3));
+    const imp = volume * 14;
+    const clk = Math.round(volume * 0.7);
+    const cart = Math.round(clk * 0.2);
+    const buy = Math.round(cart * 0.35);
+    sqp.push(csvRow([k, ++score, volume, imp, Math.round(imp * share[0]), clk, Math.round(clk * share[1]), cart, Math.round(cart * share[2]), buy, Math.round(buy * share[3]), week.to]));
+  }
+  const scp = [csvRow(["ASIN", "Product Name", "Impressions: Impressions", "Clicks: Clicks", "Cart Adds: Cart Adds", "Purchases: Purchases", "Purchases: Search Traffic Sales", "Reporting Date"])];
+  for (const p of amazon) {
+    const c = CATALOG.find((x) => x.key === p.sku)!;
+    const r = rng(`scp:${p.sku}:${week.to}`);
+    const imp = Math.round(c.baseDailyUnits * 7 * 180 * (0.8 + r() * 0.4));
+    const clk = Math.round(imp * (0.02 + r() * 0.04));
+    const cart = Math.round(clk * (0.15 + r() * 0.15));
+    const buy = Math.round(cart * (0.3 + r() * 0.3));
+    scp.push(csvRow([p.listingId, p.title, imp, clk, cart, buy, (buy * p.price).toFixed(2), week.to]));
+  }
+  return { sqp: sqp.join("\n"), scp: scp.join("\n") };
+}

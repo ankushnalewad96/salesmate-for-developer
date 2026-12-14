@@ -67,32 +67,36 @@ describe("AI assistant", () => {
     const { ask, aiQuota, recentQuestions } = await import("@/lib/ai/assistant");
     const db = await getDb();
     const { user, workspace } = await signUp(db, { email: "ai@example.com", password: "password123" });
-    const calls: unknown[] = [];
-    const fake = {
-      beta: {
-        messages: {
-          stream(params: unknown) {
-            calls.push(params);
-            const events = ["Sales ", "rose ", "12%."].map((text) => ({ type: "content_block_delta", delta: { type: "text_delta", text } }));
-            return {
-              async *[Symbol.asyncIterator]() {
-                yield* events;
-              },
-              finalMessage: async () => ({ stop_reason: "end_turn", usage: { input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }),
-            };
-          },
+    const calls: { url: string; body: { model: string; stream: boolean; messages: { role: string; content: string }[] } }[] = [];
+    const fake = async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      const lines = [
+        ...["Sales ", "rose ", "12%."].map((t) => ({ choices: [{ delta: { content: t }, finish_reason: null }] })),
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+        { choices: [], usage: { prompt_tokens: 100, completion_tokens: 5 } },
+      ];
+      // Split mid-line to check the SSE parser buffers partial chunks.
+      const text = lines.map((l) => `data: ${JSON.stringify(l)}\n\n`).join("") + "data: [DONE]\n\n";
+      const enc = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(enc.encode(text.slice(0, 37)));
+          c.enqueue(enc.encode(text.slice(37)));
+          c.close();
         },
-      },
+      });
+      return new Response(body, { status: 200 });
     };
     const snapshot = buildSnapshot({ range: lastNDays(7), products: [], sales: [], campaigns: [], keywords: [], ads: [] }, null, null);
     let out = "";
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for await (const chunk of ask(db, { workspaceId: workspace.id, userId: user.id, question: "How are sales?", snapshot, scope: "test", history: [{ question: "hi", answer: "hello" }] }, fake as any)) out += chunk;
+    for await (const chunk of ask(db, { workspaceId: workspace.id, userId: user.id, question: "How are sales?", snapshot, scope: "test", history: [{ question: "hi", answer: "hello" }] }, fake)) out += chunk;
     expect(out).toBe("Sales rose 12%.");
-    const params = calls[0] as { model: string; fallbacks: string; messages: { role: string }[]; system: { text: string }[] };
-    expect(params.fallbacks).toBe("default");
-    expect(params.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-    expect(params.system[1].text).toContain('"currency":"INR"');
+    expect(calls[0].url).toBe("https://api.groq.com/openai/v1/chat/completions");
+    const params = calls[0].body;
+    expect(params.stream).toBe(true);
+    expect(params.model).toBe("llama-3.3-70b-versatile");
+    expect(params.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(params.messages[0].content).toContain('"currency":"INR"');
     const saved = await recentQuestions(db, workspace.id, user.id);
     expect(saved[0]).toMatchObject({ question: "How are sales?", answer: "Sales rose 12%.", inputTokens: 100, outputTokens: 5 });
     expect((await aiQuota(db, workspace.id, user.id)).used).toBe(1);

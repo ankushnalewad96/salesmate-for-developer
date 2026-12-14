@@ -3,7 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "../db";
-import { ROLE_RANK, userForSession, workspacesFor, type Role } from "../services/accounts";
+import { lastNDays } from "../dates";
+import { ensureGuest, ROLE_RANK, userForSession, workspacesFor, type Role } from "../services/accounts";
+import { syncWorkspace } from "../services/sync";
+import { demoOnly } from "../setup";
+import { verifyDemoToken } from "./demo-token";
 
 export const SESSION_COOKIE = "sa_session";
 export const WORKSPACE_COOKIE = "sa_workspace";
@@ -19,7 +23,14 @@ export async function clearSessionCookie() {
 export const currentUser = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const db = await getDb();
-  return userForSession(db, token);
+  const user = await userForSession(db, token);
+  if (user || !demoOnly()) return user;
+  // Demo-only hosting: rebuild the visitor's demo account on this instance (see demo-token.ts).
+  const guestId = verifyDemoToken(token);
+  if (!guestId) return null;
+  const { user: guest, workspaceId } = await ensureGuest(db, guestId);
+  if (workspaceId) await syncWorkspace(db, workspaceId, undefined, lastNDays(180));
+  return guest;
 });
 
 /**

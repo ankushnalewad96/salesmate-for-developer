@@ -5,6 +5,7 @@ import { listStores } from "@/lib/services/stores";
 import { demoOnly } from "@/lib/setup";
 import { BRAND } from "@/lib/brand";
 import { CommandPalette } from "@/components/CommandPalette";
+import { SideNav } from "@/components/SideNav";
 import { headers } from "next/headers";
 import { entitlementsForWorkspace } from "@/lib/services/billing";
 
@@ -68,16 +69,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </form>
         )}
         <CommandPalette pages={NAV.flatMap((g) => g.items)} />
-        <nav className="nav">
-          {NAV.map((g) => (
-            <div key={g.group}>
-              <div className="nav-group">{g.group}</div>
-              {g.items.map(([href, label]) => (
-                <Link key={href} href={href} aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}>{label}</Link>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <SideNav groups={NAV} />
         <div className="me">
           <div className="muted">{user.email}</div>
           <form action={signOutAction}>

@@ -1,3 +1,4 @@
+import { llmConfigured } from "./ai/llm";
 /**
  * Hosting checks. A fresh Vercel import has no database or keys yet; instead of
  * crashing, the app runs in demo mode on a throwaway in-memory database and
@@ -40,11 +41,11 @@ export function missingSetup(): SetupItem[] {
 /** Settings that unlock optional features: shown on /setup but never block the site. */
 export function optionalSetup(): SetupItem[] {
   const out: SetupItem[] = [];
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!llmConfigured()) {
     out.push({
-      key: "ANTHROPIC_API_KEY",
-      why: "Turns on the AI assistant, which answers questions about each seller's data. Each plan includes a monthly number of questions.",
-      how: "console.anthropic.com → API Keys → Create key. Usage is billed to that Anthropic account.",
+      key: "AI_API_KEY",
+      why: "Turns on the AI assistant, which answers questions about each seller's data using open-source models (Llama 3.3 70B on Groq by default). Each plan includes a monthly number of questions.",
+      how: "console.groq.com → API Keys → Create API Key (free tier, no card). To use OpenRouter, Together or your own Ollama server instead, also set AI_BASE_URL and AI_MODEL.",
     });
   }
   if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {

@@ -1,13 +1,13 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { and, count, desc, eq, gte } from "drizzle-orm";
 import type { DB } from "../db";
 import { aiMessages, users } from "../db/schema";
 import { entitlementsForOwner, ownerOf } from "../services/billing";
 import type { AiSnapshot } from "./context";
+import { type ChatMessage, type FetchLike, llmConfigured, streamChat } from "./llm";
 
-export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
-export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
+export { AI_MODEL } from "./llm";
+export const aiEnabled = llmConfigured;
 /** Demo (guest) visitors share the owner's API key, so they get only a few questions. */
 const GUEST_LIMIT = 5;
 
@@ -66,47 +66,35 @@ export interface AskInput {
 
 /**
  * Streams the answer as plain text chunks. Saves the question and answer when done.
- * The data snapshot goes in the system prompt (cached), so follow-up questions on
- * the same period reuse it.
+ * The data snapshot goes in the system prompt, ahead of the conversation, so providers
+ * that cache prompt prefixes reuse it for follow-up questions on the same period.
  */
-export async function* ask(db: DB, input: AskInput, client = new Anthropic()): AsyncGenerator<string> {
+export async function* ask(db: DB, input: AskInput, fetchImpl?: FetchLike): AsyncGenerator<string> {
   const quota = await aiQuota(db, input.workspaceId, input.userId);
   if (quota.used >= quota.limit) {
     throw new AiQuotaError(
       quota.ownerId ? `You've used all ${quota.limit} AI questions in your plan this month. Upgrade on the Billing page for more.` : `The demo includes ${GUEST_LIMIT} AI questions. Create an account to keep going.`,
     );
   }
-  const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  const messages: ChatMessage[] = [{ role: "system", content: `${SYSTEM}\n\nData snapshot (JSON):\n${JSON.stringify(input.snapshot)}` }];
   for (const h of input.history.slice(-4)) messages.push({ role: "user", content: h.question }, { role: "assistant", content: h.answer || "(no answer)" });
   messages.push({ role: "user", content: input.question });
 
-  const stream = client.beta.messages.stream({
-    model: AI_MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium" },
-    system: [
-      { type: "text", text: SYSTEM },
-      { type: "text", text: `Data snapshot (JSON):\n${JSON.stringify(input.snapshot)}`, cache_control: { type: "ephemeral" } },
-    ],
-    messages,
-  });
-
+  const gen = streamChat({ messages, maxTokens: 2000 }, fetchImpl);
   let answer = "";
-  for await (const event of stream) {
-    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-      answer += event.delta.text;
-      yield event.delta.text;
-    }
+  let next = await gen.next();
+  while (!next.done) {
+    answer += next.value;
+    yield next.value;
+    next = await gen.next();
   }
-  const final = await stream.finalMessage();
-  if (final.stop_reason === "refusal") {
-    const note = "\n\nI can't help with that request. Try asking about your sales, ads, products or stock.";
+  const final = next.value;
+  if (final.finishReason === "length") {
+    const note = "\n\n(The answer was cut short. Ask a narrower question.)";
     answer += note;
     yield note;
-  } else if (final.stop_reason === "max_tokens") {
-    const note = "\n\n(The answer was cut short. Ask a narrower question.)";
+  } else if (final.finishReason === "content_filter") {
+    const note = "\n\nI can't help with that request. Try asking about your sales, ads, products or stock.";
     answer += note;
     yield note;
   }
@@ -117,7 +105,7 @@ export async function* ask(db: DB, input: AskInput, client = new Anthropic()): A
     question: input.question,
     answer,
     scope: input.scope,
-    inputTokens: (final.usage.input_tokens ?? 0) + (final.usage.cache_read_input_tokens ?? 0) + (final.usage.cache_creation_input_tokens ?? 0),
-    outputTokens: final.usage.output_tokens ?? 0,
+    inputTokens: final.inputTokens,
+    outputTokens: final.outputTokens,
   });
 }

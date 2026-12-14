@@ -1,7 +1,8 @@
 import { and, eq, gt, inArray, like, lt } from "drizzle-orm";
 import { hashPassword, randomToken, sha256, verifyPassword } from "../crypto";
 import type { DB } from "../db";
-import { invites, memberships, sessions, stores, users, workspaces } from "../db/schema";
+import { sampleBrandAnalytics } from "../connectors/sample-data";
+import { invites, memberships, reportFiles, sessions, stores, users, workspaces } from "../db/schema";
 import { MARKETPLACES } from "../types";
 import { seedDefaultRules } from "./rules";
 
@@ -33,6 +34,7 @@ export async function createWorkspace(db: DB, userId: string, name: string, opts
     })),
   );
   await seedDefaultRules(db, ws.id);
+  if (opts.demo) await seedSampleBrandAnalytics(db, ws.id);
   return ws;
 }
 
@@ -199,4 +201,26 @@ export async function deleteExpiredGuests(db: DB, maxAgeHours = 24) {
   if (ws.length) await db.delete(workspaces).where(inArray(workspaces.id, ws.map((w) => w.id)));
   await db.delete(users).where(inArray(users.id, ids));
   return ids.length;
+}
+
+/** Four weeks of sample Search Query / Search Catalog Performance reports on the demo's Amazon store. */
+async function seedSampleBrandAnalytics(db: DB, workspaceId: string) {
+  const [amazon] = await db.select({ id: stores.id }).from(stores).where(and(eq(stores.workspaceId, workspaceId), eq(stores.marketplace, "amazon")));
+  if (!amazon) return;
+  // Brand Analytics weeks run Sunday to Saturday; use the last four complete weeks.
+  const today = new Date();
+  const lastSat = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - ((today.getUTCDay() + 1) % 7 || 7)));
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const rows = [];
+  for (let w = 3; w >= 0; w--) {
+    const to = new Date(lastSat.getTime() - w * 7 * 86_400_000);
+    const week = { from: iso(new Date(to.getTime() - 6 * 86_400_000)), to: iso(to) };
+    const { sqp, scp } = sampleBrandAnalytics(week);
+    const meta = { ...week, scope: "Demo brand" };
+    rows.push(
+      { storeId: amazon.id, kind: "amazon_sqp", name: `Sample_Search_Query_Performance_${week.to}.csv`, content: sqp, meta },
+      { storeId: amazon.id, kind: "amazon_scp", name: `Sample_Search_Catalog_Performance_${week.to}.csv`, content: scp, meta },
+    );
+  }
+  await db.insert(reportFiles).values(rows);
 }

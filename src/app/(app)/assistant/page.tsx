@@ -39,7 +39,7 @@ export default async function Assistant({ searchParams }: { searchParams: Promis
         <FilterBar marketplaces={f.marketplaces} days={f.days} range={f.range} rangeLabel={`${fmt(f.range.from)} – ${fmt(f.range.to)}`} compareLabel={`${fmt(f.compare.from)} – ${fmt(f.compare.to)}`} errors={[]} tags={[]} tag={null} q="" />
       </Suspense>
       {!enabled && (
-        <div className="banner">The assistant needs an Anthropic API key on the server. Add <code>ANTHROPIC_API_KEY</code> to the environment variables (Vercel → Settings → Environment Variables) and redeploy.</div>
+        <div className="banner">The assistant runs on free open-source models (Llama on Groq by default) and needs one key on the server. Get a free key at console.groq.com → API Keys, add it as <code>AI_API_KEY</code> in Vercel → Settings → Environment Variables, and redeploy.</div>
       )}
       {blocked && <div className="banner">{blocked}</div>}
       <div className="card">

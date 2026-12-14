@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { addWidgetAction, deleteBoardAction, renameBoardAction, widgetAction } from "@/app/actions/boards";
 import { TrendChart } from "@/components/Charts";
 import { Delta, hrefWith, ReportHeader, type SP } from "@/components/ReportParts";
@@ -76,7 +76,8 @@ export default async function BoardPage({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const page = await loadPage(Promise.resolve(sp), { previous: true });
   const board = await getBoard(page.db, page.workspace.id, id);
-  if (!board) notFound();
+  // Missing (deleted, or created on another server copy in demo mode): back to the list instead of a 404.
+  if (!board) redirect("/boards");
   const path = `/boards/${board.id}`;
   const qs = hrefWith("", sp, {}).replace(/^\?/, "");
   const k: Kpis = computeKpis(page.current);

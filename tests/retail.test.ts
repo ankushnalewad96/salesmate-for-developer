@@ -121,3 +121,19 @@ describe("brand analytics uploads", () => {
     await expect(addReportFile(db, workspace.id, amz.id, "auto", "BusinessReport.csv", `"Date","Ordered Product Sales"\n"01/12/2026","₹1"\n`)).rejects.toThrow(/API/);
   });
 });
+
+describe("demo Brand Analytics", () => {
+  it("gives a new demo workspace four weeks of SQP and SCP data with every signal", async () => {
+    const { createGuest } = await import("@/lib/services/accounts");
+    const db = await getDb();
+    const { workspace } = await createGuest(db);
+    const sqp = await sqpView(db, workspace.id);
+    const scp = await scpView(db, workspace.id);
+    expect(sqp.periods).toHaveLength(4);
+    expect(sqp.previous).not.toBeNull();
+    expect(sqp.rows.length).toBe(24);
+    expect(scp.rows.length).toBe(8);
+    const signals = new Set(sqpReport(sqp.rows, sqp.prevRows).map((r) => r.signal));
+    expect(signals.size).toBeGreaterThanOrEqual(3);
+  });
+});

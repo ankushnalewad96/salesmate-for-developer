@@ -216,3 +216,20 @@ describe("amazon report uploads", () => {
     await expect(addReportFile(db, workspace.id, amz.id, "auto", "r.csv", "Date,Ordered Product Sales\n")).rejects.toThrow(/syncs through the API/);
   });
 });
+
+describe("tags", () => {
+  it("adds and removes tags on campaigns and products", async () => {
+    const { addTag, removeTag, tagsFor, tagsOf } = await import("@/lib/services/tags");
+    const { workspace } = await signUp(db, { email: "tags@example.com", password: "password123" });
+    await addTag(db, workspace.id, "product", ["SKU1", "SKU2"], "  Hero   SKUs ");
+    await addTag(db, workspace.id, "product", ["SKU1"], "Hero SKUs"); // duplicate ignored
+    await addTag(db, workspace.id, "campaign", ["c1"], "Diwali");
+    let idx = await tagsFor(db, workspace.id);
+    expect(idx.all).toEqual(["Diwali", "Hero SKUs"]);
+    expect(tagsOf(idx, "product", "SKU2")).toEqual(["Hero SKUs"]);
+    await removeTag(db, workspace.id, "product", ["SKU2"], "Hero SKUs");
+    idx = await tagsFor(db, workspace.id);
+    expect(tagsOf(idx, "product", "SKU2")).toEqual([]);
+    await expect(addTag(db, workspace.id, "product", [], "x")).rejects.toThrow(/Tick/);
+  });
+});

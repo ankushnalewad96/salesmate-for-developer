@@ -9,7 +9,8 @@ import { assertWithinLimit } from "@/lib/services/billing";
 import { applyRule } from "@/lib/services/automation";
 import { saveProductCosts } from "@/lib/services/dataset";
 import { updateRule } from "@/lib/services/rules";
-import { addReportFile, usesReportUploads, CREDENTIAL_FIELDS, deleteReportFile, disconnectStore, getStore, saveCredentials, updateStoreSettings } from "@/lib/services/stores";
+import { addTag, removeTag } from "@/lib/services/tags";
+import { listStores, addReportFile, usesReportUploads, CREDENTIAL_FIELDS, deleteReportFile, disconnectStore, getStore, saveCredentials, updateStoreSettings } from "@/lib/services/stores";
 import { syncStore } from "@/lib/services/sync";
 import { MARKETPLACES, type MarketplaceId } from "@/lib/types";
 import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
@@ -205,4 +206,25 @@ export async function cancelInviteAction(form: FormData) {
   const { db, workspace } = await requireRole("admin");
   await cancelInvite(db, workspace.id, String(form.get("inviteId")));
   revalidatePath("/settings");
+}
+
+/** "Sync now" in the report header: every connected store in the workspace. */
+export async function syncWorkspaceAction() {
+  const { db, workspace } = await requireRole("member");
+  const all = await listStores(db, workspace.id);
+  for (const s of all.filter((x) => x.source !== "none")) await syncStore(db, s, usesReportUploads(s) ? { range: uploadRange() } : {});
+  revalidatePath("/", "layout");
+}
+
+/** Adds or removes a tag on the ticked rows of a report table. */
+export async function tagAction(form: FormData) {
+  const { db, workspace } = await requireRole("member");
+  const type = form.get("entityType") === "product" ? "product" : "campaign";
+  const keys = form.getAll("key").map(String).filter(Boolean);
+  const tag = String(form.get("tag") ?? "");
+  // Nothing ticked or no name: nothing to do (the form explains both).
+  if (!keys.length || !tag.trim()) return;
+  if (form.get("op") === "remove") await removeTag(db, workspace.id, type, keys, tag);
+  else await addTag(db, workspace.id, type, keys, tag);
+  revalidatePath("/", "layout");
 }

@@ -1,97 +1,81 @@
-import { Suspense } from "react";
-import { FilterBar } from "@/components/FilterBar";
-import { RoasHeatmap } from "@/components/Heatmap";
-import { groupAds, hourlyHeatmap } from "@/lib/kpi";
-import { inr, inr2, MARKETPLACE_LABEL, num, pct, x2 } from "@/lib/format";
-import { loadPage, type SearchParams } from "@/lib/page-data";
+import { tagAction } from "@/app/actions/workspace";
+import { MultiTrendChart } from "@/components/Charts";
+import { fmtKind } from "@/lib/format";
+import { Delta, GRAN_OPTIONS, MetricTiles, ParamTabs, ReportHeader, TagBar, TagChips, TotalsRow, metricOptions, type SP } from "@/components/ReportParts";
+import { daysBetween } from "@/lib/dates";
+import { adMetrics } from "@/lib/kpi";
+import { MARKETPLACE_LABEL } from "@/lib/format";
+import { loadPage } from "@/lib/page-data";
+import { METRICS, campaignReport, isGranularity, isMetric, topTrend, type MetricKey } from "@/lib/reports";
+import { tagsOf } from "@/lib/services/tags";
 
-export default async function Campaigns({ searchParams }: { searchParams: SearchParams }) {
-  const { filters, current, rangeLabel } = await loadPage(searchParams);
-  const byCampaign = groupAds(current.ads, (r) => r.campaignId);
-  const byKeyword = groupAds(current.ads, (r) => r.keywordId);
-  const days = filters.days;
-  const rows = current.campaigns
-    .map((c) => ({ c, m: byCampaign.get(c.id) }))
-    .sort((a, b) => (b.m?.spend ?? 0) - (a.m?.spend ?? 0));
-  const kwRows = current.keywords
-    .map((k) => ({ k, m: byKeyword.get(k.id), c: current.campaigns.find((c) => c.id === k.campaignId)! }))
-    .sort((a, b) => (b.m?.spend ?? 0) - (a.m?.spend ?? 0));
+const COLS: MetricKey[] = ["impressions", "clicks", "ctr", "cpc", "spend", "adSales", "adOrders", "cvr", "acos", "roas"];
+
+export default async function Campaigns({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const page = await loadPage(Promise.resolve(sp), { previous: true });
+  const { current, previous, filters, tags } = page;
+  const metric = isMetric(sp.metric) ? sp.metric : "spend";
+  const g = isGranularity(sp.g) ? sp.g : filters.days === 0 || filters.days > 60 ? "W" : "D";
+  const days = daysBetween(filters.range);
+  const rows = campaignReport(current, previous, filters.q);
+  const total = adMetrics(current.ads.filter((a) => rows.some((r) => r.key === a.campaignId)));
+  const prevTotal = previous ? adMetrics(previous.ads.filter((a) => rows.some((r) => r.key === a.campaignId))) : null;
+  const top5 = rows.filter((r) => r.m.spend > 0).slice(0, 5);
+  const def = METRICS[metric];
 
   return (
     <>
-      <h1>Campaigns</h1>
-      <p className="sub">Sponsored Products, Brands and Display on Amazon; Product Listing and Display Ads on Flipkart.</p>
-      <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} allowed={["amazon", "flipkart"]} />
-      </Suspense>
+      <ReportHeader page={page} sp={sp} title="Campaigns" exportReport="campaigns" allowed={["amazon", "flipkart"]} searchPlaceholder="Filter campaigns"
+        sub="Sponsored Products, Brands and Display on Amazon; Product Listing and Display Ads on Flipkart." />
+      <MetricTiles m={total} prev={prevTotal} metrics={["spend", "adSales", "acos", "roas", "clicks", "cpc"]} />
 
-      <div className="card">
+      {top5.length > 0 && (
+        <div className="card">
+          <div className="card-head">
+            <h2>{def.label} by campaign</h2>
+            <ParamTabs path="/campaigns" sp={sp} param="g" options={GRAN_OPTIONS} current={g} label="Granularity" />
+          </div>
+          <ParamTabs path="/campaigns" sp={sp} param="metric" options={metricOptions(["spend", "adSales", "acos", "roas", "clicks", "impressions", "adOrders"])} current={metric} label="Metric" />
+          <MultiTrendChart data={topTrend(current.ads, filters.range, g, (r) => r.campaignId, top5.map((r) => r.key), metric)} series={top5.map((r) => ({ key: r.key, label: r.c.name }))} kind={def.kind} granularity={g} />
+        </div>
+      )}
+
+      <form action={tagAction} className="card">
         <h2>Campaign performance</h2>
+        <TagBar entityType="campaign" tags={tags.all} noun="campaigns" />
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Campaign</th><th className="left">Marketplace</th><th className="left">Type</th><th>Budget/day</th><th>Budget used</th><th>Impr.</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>Spend</th><th>Ad sales</th><th>Orders</th><th>CVR</th><th>ACoS</th><th>ROAS</th>
+                <th aria-label="Select" /><th className="left">Campaign</th><th className="left">Marketplace</th><th className="left">Type</th><th>Budget/day</th><th>Budget used</th>
+                {COLS.map((c) => <th key={c}>{METRICS[c].label}</th>)}
+                <th>Spend change</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ c, m }) => (
-                <tr key={c.id}>
-                  <td>{c.name}</td>
+              {rows.map(({ key, c, m, prev }) => (
+                <tr key={key}>
+                  <td><input type="checkbox" name="key" value={c.id} aria-label={`Select ${c.name}`} /></td>
+                  <td className="left">
+                    {c.name}
+                    <TagChips tags={tagsOf(tags, "campaign", c.id)} />
+                    {c.state === "paused" && <span className="muted"> (paused)</span>}
+                  </td>
                   <td className="left">{MARKETPLACE_LABEL[c.marketplace]}</td>
                   <td className="left"><span className="chip">{c.type}</span></td>
-                  <td>{inr(c.dailyBudget)}</td>
-                  <td>{pct(m ? m.spend / days / c.dailyBudget : null, 0)}</td>
-                  <td>{num(m?.impressions ?? 0)}</td>
-                  <td>{num(m?.clicks ?? 0)}</td>
-                  <td>{pct(m?.ctr ?? null, 2)}</td>
-                  <td>{inr2(m?.cpc ?? null)}</td>
-                  <td>{inr(m?.spend ?? 0)}</td>
-                  <td>{inr(m?.adSales ?? 0)}</td>
-                  <td>{num(m?.adOrders ?? 0)}</td>
-                  <td>{pct(m?.cvr ?? null)}</td>
-                  <td>{pct(m?.acos ?? null)}</td>
-                  <td>{x2(m?.roas ?? null)}</td>
+                  <td>{c.dailyBudget ? fmtKind(c.dailyBudget, "money") : "n/a"}</td>
+                  <td>{c.dailyBudget ? fmtKind(m.spend / days / c.dailyBudget, "pct") : "n/a"}</td>
+                  {COLS.map((k) => <td key={k}>{fmtKind(m[k], METRICS[k].kind)}</td>)}
+                  <td><Delta cur={m.spend} prev={prev?.spend ?? null} goodWhen="down" /></td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={15} className="muted">No ad campaigns for the selected marketplaces.</td></tr>}
+              {rows.length > 0 && <TotalsRow m={total} cols={COLS} leading={6} />}
+              {rows.length === 0 && <tr><td colSpan={17} className="muted">No ad campaigns for the selected filters.</td></tr>}
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div className="card">
-        <h2>Hourly performance</h2>
-        <p className="sub">Sample estimate: daily ad reports spread across a typical Indian shopping-hour curve. With live Amazon data this will use hourly Marketing Stream data.</p>
-        <RoasHeatmap cells={hourlyHeatmap(current.ads)} />
-      </div>
-
-      <div className="card">
-        <h2>Keywords & targets</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Keyword</th><th className="left">Match</th><th className="left">Campaign</th><th>Bid</th><th>Clicks</th><th>CPC</th><th>Spend</th><th>Ad sales</th><th>Orders</th><th>ACoS</th></tr>
-            </thead>
-            <tbody>
-              {kwRows.map(({ k, m, c }) => (
-                <tr key={k.id}>
-                  <td>{k.text}</td>
-                  <td className="left">{k.matchType}</td>
-                  <td className="left muted">{c.name}</td>
-                  <td>{inr2(k.bid)}</td>
-                  <td>{num(m?.clicks ?? 0)}</td>
-                  <td>{inr2(m?.cpc ?? null)}</td>
-                  <td>{inr(m?.spend ?? 0)}</td>
-                  <td>{inr(m?.adSales ?? 0)}</td>
-                  <td>{num(m?.adOrders ?? 0)}</td>
-                  <td>{pct(m?.acos ?? null)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </form>
     </>
   );
 }

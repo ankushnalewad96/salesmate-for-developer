@@ -4,21 +4,27 @@ import { requireContext } from "@/lib/auth/session";
 import { listStores } from "@/lib/services/stores";
 import { demoOnly } from "@/lib/setup";
 import { BRAND } from "@/lib/brand";
+import { CommandPalette } from "@/components/CommandPalette";
 import { headers } from "next/headers";
 import { entitlementsForWorkspace } from "@/lib/services/billing";
 
-const NAV = [
-  ["/", "Dashboard"],
-  ["/campaigns", "Campaigns"],
-  ["/search-terms", "Search terms"],
-  ["/products", "Products & profit"],
-  ["/automation", "Automation rules"],
-  ["/alerts", "Alerts"],
-  ["/stores", "Stores & sync"],
-  ["/clients", "Clients"],
-  ["/settings", "Team & settings"],
-  ["/billing", "Billing"],
-] as const;
+const NAV: { group: string; items: [string, string][] }[] = [
+  {
+    group: "Ad report",
+    items: [
+      ["/", "Overview"],
+      ["/campaigns", "Campaigns"],
+      ["/advertised-products", "Product report"],
+      ["/search-terms", "Search terms"],
+      ["/targeting", "Targeting"],
+      ["/heatmaps", "Heatmaps"],
+      ["/sales-distribution", "Sales distribution"],
+    ],
+  },
+  { group: "Retail report", items: [["/products", "Products & profit"], ["/alerts", "Alerts"]] },
+  { group: "Automate", items: [["/automation", "Automation rules"]] },
+  { group: "Account", items: [["/stores", "Stores & sync"], ["/clients", "Clients"], ["/settings", "Team & settings"], ["/billing", "Billing"]] },
+];
 
 /** Pages that stay reachable when the plan has lapsed. */
 const ALWAYS_OPEN = ["/billing", "/settings"];
@@ -49,9 +55,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <button className="btn secondary">Switch</button>
           </form>
         )}
+        <CommandPalette pages={NAV.flatMap((g) => g.items)} />
         <nav className="nav">
-          {NAV.map(([href, label]) => (
-            <Link key={href} href={href}>{label}</Link>
+          {NAV.map((g) => (
+            <div key={g.group}>
+              <div className="nav-group">{g.group}</div>
+              {g.items.map(([href, label]) => (
+                <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="me">

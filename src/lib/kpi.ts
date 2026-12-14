@@ -206,38 +206,3 @@ export function groupAds<K extends string>(rows: AdDaily[], key: (r: AdDaily) =>
   return new Map(Array.from(groups, ([k, v]) => [k, adMetrics(v)]));
 }
 
-/**
- * Typical share of a day's ad spend and sales falling in each hour (IST),
- * used to project daily ad reports onto an hour-of-day heatmap. Live Amazon
- * data replaces this with the hourly Marketing Stream feed.
- */
-const HOURLY_SPEND = [1, 0.6, 0.4, 0.3, 0.3, 0.5, 1.2, 2.4, 3.6, 4.6, 5.4, 5.8, 6, 5.9, 5.6, 5.4, 5.6, 6, 6.4, 7, 7.4, 7.2, 5.4, 2.9];
-const HOURLY_SALES = [0.8, 0.4, 0.2, 0.2, 0.2, 0.4, 1, 2, 3.2, 4.4, 5.3, 5.8, 6.2, 6.2, 5.8, 5.5, 5.8, 6.4, 7.1, 8, 8.6, 8.1, 5.6, 2.8];
-
-export interface HeatCell {
-  dow: number; // 0 = Sunday
-  hour: number;
-  spend: number;
-  adSales: number;
-  roas: number | null;
-}
-
-export function hourlyHeatmap(rows: AdDaily[]): HeatCell[] {
-  const sumS = HOURLY_SPEND.reduce((a, b) => a + b, 0);
-  const sumR = HOURLY_SALES.reduce((a, b) => a + b, 0);
-  const byDow = Array.from({ length: 7 }, () => ({ spend: 0, adSales: 0 }));
-  for (const r of rows) {
-    const dow = new Date(`${r.date}T00:00:00Z`).getUTCDay();
-    byDow[dow].spend += r.spend;
-    byDow[dow].adSales += r.adSales;
-  }
-  const cells: HeatCell[] = [];
-  byDow.forEach((d, dow) => {
-    for (let hour = 0; hour < 24; hour++) {
-      const spend = (d.spend * HOURLY_SPEND[hour]) / sumS;
-      const adSales = (d.adSales * HOURLY_SALES[hour]) / sumR;
-      cells.push({ dow, hour, spend, adSales, roas: ratio(adSales, spend) });
-    }
-  });
-  return cells;
-}

@@ -10,6 +10,9 @@
   --accent: #1b64be;
   --series-1: #257de0;
   --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
   --seq-100: #cce3fd;
   --seq-700: #0e3d7e;
   --good: #006c10;
@@ -34,6 +37,9 @@
     --accent: #519ced;
     --series-1: #338ced;
     --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
     --good: #3fc65a;
     --bad: #ff7b7c;
   }
@@ -182,3 +188,37 @@ input[type="checkbox"] { width: 16px; height: 16px; padding: 0; }
 .mk-faq p { color: var(--text-secondary); margin: 8px 0 0; line-height: 1.5; }
 .mk-footer { display: flex; justify-content: space-between; padding: 24px 32px; border-top: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 640px) { .mk-hero h1 { font-size: 32px; } .mk-header { padding: 12px 16px; } .mk-header nav { gap: 12px; } }
+
+/* reports */
+.report-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; flex-wrap: wrap; }
+.report-head h1 { margin-bottom: 4px; }
+.report-actions { display: flex; gap: 8px; align-items: center; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.card-head h2 { margin: 0; }
+.seg-sm { margin: 8px 0; flex-wrap: wrap; }
+.seg-sm a { padding: 4px 10px; font-size: 12px; color: var(--text-secondary); border-right: 1px solid var(--border); }
+.seg-sm a:last-child { border-right: 0; }
+.seg-sm a[aria-current="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.seg-sm a:hover { text-decoration: none; background: var(--surface-2); }
+tr.totals td { font-weight: 600; border-top: 2px solid var(--border); }
+.custom-range input { width: 140px; }
+.tag-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.tag-bar input[name="tag"] { width: 200px; }
+.chips { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: 6px; }
+.chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 11px; color: var(--text-secondary); }
+.nav-group { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); padding: 14px 10px 4px; }
+table.heat td { text-align: center; font-variant-numeric: tabular-nums; border: 2px solid var(--surface-1); border-radius: 4px; padding: 6px 4px; font-size: 12px; }
+.heat-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; margin-top: 8px; justify-content: flex-end; }
+.heat-legend i { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--seq-100), var(--seq-700)); }
+.nav a[aria-current="page"] { background: var(--surface-2); font-weight: 600; }
+.nav a { padding: 6px 10px; }
+.sidebar { overflow-y: auto; }
+.search-trigger { display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-0); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.search-trigger kbd { font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; background: var(--surface-1); }
+.palette-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.3); z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+.palette { width: min(640px, 92vw); background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / 0.25); overflow: hidden; }
+.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: 14px 16px; font: inherit; font-size: 15px; background: transparent; color: var(--text-primary); outline: none; }
+.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
+.palette li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.palette li[aria-selected="true"] { background: var(--surface-2); }
+.palette-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

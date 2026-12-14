@@ -1,13 +1,14 @@
-import { Suspense } from "react";
 import { SalesCompositionChart, SpendChart } from "@/components/Charts";
-import { FilterBar } from "@/components/FilterBar";
+import { ReportHeader } from "@/components/ReportParts";
 import { KpiTile } from "@/components/KpiTile";
 import { computeKpis, dailySeries, kpisByMarketplace } from "@/lib/kpi";
 import { inr, MARKETPLACE_LABEL, num, pct, x2 } from "@/lib/format";
 import { loadPage, type SearchParams } from "@/lib/page-data";
 
 export default async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
-  const { filters, current, previous, rangeLabel } = await loadPage(searchParams, { previous: true });
+  const sp = await searchParams;
+  const page = await loadPage(Promise.resolve(sp), { previous: true });
+  const { current, previous } = page;
   const k = computeKpis(current);
   const p = computeKpis(previous!);
   const series = dailySeries(current);
@@ -16,10 +17,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
 
   return (
     <>
-      <h1>Dashboard</h1>
-      <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
-      </Suspense>
+      <ReportHeader page={page} sp={sp} title="Overview" />
 
       <div className="tiles">
         <KpiTile label="Total sales" value={inr(k.revenue, true)} current={k.revenue} previous={p.revenue} />

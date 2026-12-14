@@ -1,22 +1,23 @@
-import { Suspense } from "react";
 import { saveCostsAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
-import { FilterBar } from "@/components/FilterBar";
+import { ReportHeader } from "@/components/ReportParts";
 import { productRows, unitCosts } from "@/lib/kpi";
 import { inr, MARKETPLACE_LABEL, num, pct } from "@/lib/format";
 import { loadPage, type SearchParams } from "@/lib/page-data";
 
 export default async function Products({ searchParams }: { searchParams: SearchParams }) {
-  const { filters, current, rangeLabel } = await loadPage(searchParams);
-  const rows = productRows(current).sort((a, b) => b.kpis.revenue - a.kpis.revenue);
+  const sp = await searchParams;
+  const page = await loadPage(Promise.resolve(sp));
+  const { filters, current } = page;
+  const q = filters.q.toLowerCase();
+  const rows = productRows(current)
+    .filter(({ product: p }) => !q || [p.title, p.sku, p.listingId].some((f) => f.toLowerCase().includes(q)))
+    .sort((a, b) => b.kpis.revenue - a.kpis.revenue);
 
   return (
     <>
-      <h1>Products & profit</h1>
-      <p className="sub">Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend, plus stock cover at the current sales rate.</p>
-      <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
-      </Suspense>
+      <ReportHeader page={page} sp={sp} title="Products & profit" searchPlaceholder="Filter by product, SKU or ASIN"
+        sub="Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend, plus stock cover at the current sales rate." />
 
       <div className="card">
         <h2>Profitability</h2>

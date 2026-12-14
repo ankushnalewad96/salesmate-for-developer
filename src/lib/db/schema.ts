@@ -281,3 +281,17 @@ export const appConfig = pgTable("app_config", {
   value: text("value").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Seller-defined labels on campaigns and products ("Diwali", "Hero SKUs", "Brand A"), used to filter every report. */
+export const tags = pgTable(
+  "tags",
+  {
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    entityType: text("entity_type", { enum: ["campaign", "product"] }).notNull(),
+    /** campaign id or product SKU */
+    entityKey: text("entity_key").notNull(),
+    tag: text("tag").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.entityType, t.entityKey, t.tag] })],
+);

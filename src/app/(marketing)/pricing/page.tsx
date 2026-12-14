@@ -14,7 +14,7 @@ export default async function Pricing() {
     <main className="mk-section">
       <h1>Pricing</h1>
       <p className="lead">One price per month for all your marketplaces. Upgrade, downgrade or cancel any time.</p>
-      <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>Start free trial</Link>} />
+      <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>{plan === "free" ? "Start free" : "Start free trial"}</Link>} />
     </main>
   );
 }

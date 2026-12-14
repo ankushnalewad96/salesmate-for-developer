@@ -70,7 +70,7 @@ export default async function Home() {
 
       <section id="pricing" className="mk-section">
         <h2>Simple pricing</h2>
-        <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>Start free trial</Link>} />
+        <PricingTable action={(plan) => <Link className="btn" href={`/signup?plan=${plan}`}>{plan === "free" ? "Start free" : "Start free trial"}</Link>} />
       </section>
 
       <section className="mk-section">

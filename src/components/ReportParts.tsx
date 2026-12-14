@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { syncWorkspaceAction } from "@/app/actions/workspace";
 import { atLeast } from "@/lib/roles";
 import { FilterBar } from "@/components/FilterBar";
+import { SavedViews } from "@/components/SavedViews";
 import { fmtKind } from "@/lib/format";
 import { delta, type AdMetrics } from "@/lib/kpi";
 import { signedPct } from "@/lib/format";
@@ -62,6 +63,7 @@ export function ReportHeader({ page, title, sub, exportReport, sp, allowed, sear
           q={filters.q}
           searchPlaceholder={searchPlaceholder}
         />
+        <SavedViews views={page.views} />
       </Suspense>
     </>
   );

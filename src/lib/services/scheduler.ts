@@ -4,6 +4,7 @@ import type { DB } from "../db";
 import { deleteExpiredGuests } from "./accounts";
 import { entitlementsForWorkspace } from "./billing";
 import { runAutoRules } from "./automation";
+import { sendDueReports } from "./email-reports";
 import { staleStores, syncStore, type SyncResult } from "./sync";
 
 /**
@@ -35,5 +36,6 @@ export async function runScheduledTick(db: DB, { budgetMs = 240_000, staleHours 
     if (Date.now() - started > budgetMs) break;
     actions += await runAutoRules(db, ws).catch(() => 0);
   }
-  return { synced: results.filter((r) => r.status === "ok").length, failed: results.filter((r) => r.status === "error").length, remaining: due.length - results.length, actions, guestsRemoved };
+  const reportsSent = Date.now() - started < budgetMs ? await sendDueReports(db).catch(() => 0) : 0;
+  return { synced: results.filter((r) => r.status === "ok").length, failed: results.filter((r) => r.status === "error").length, remaining: due.length - results.length, actions, guestsRemoved, reportsSent };
 }

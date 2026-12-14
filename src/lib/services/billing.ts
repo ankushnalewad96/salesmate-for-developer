@@ -212,7 +212,7 @@ async function providerPlanId(db: DB, rp: RazorpayClient, plan: Plan) {
  * Starts a subscription (returns the hosted payment page) or switches the plan of a
  * running one. During a trial the first charge is scheduled for the trial end.
  */
-export async function startCheckout(db: DB, ownerId: string, planId: PlanId, fetchImpl?: typeof fetch): Promise<{ url?: string; changed?: boolean }> {
+export async function startCheckout(db: DB, ownerId: string, planId: Exclude<PlanId, "free">, fetchImpl?: typeof fetch): Promise<{ url?: string; changed?: boolean }> {
   const rp = client(fetchImpl);
   const sub = await ensureSubscription(db, ownerId);
   const plan = PLANS[planId];
@@ -251,6 +251,8 @@ export async function applyProviderSubscription(db: DB, s: RazorpaySubscription)
     ? await db.select().from(subscriptions).where(eq(subscriptions.ownerId, s.notes.owner_id))
     : await db.select().from(subscriptions).where(eq(subscriptions.providerSubscriptionId, s.id));
   if (!row) return false;
+  // An owner who moved to Free has no provider subscription; late events for the old one don't apply.
+  if (row.plan === "free" && !row.providerSubscriptionId) return false;
   // Ignore events for an older subscription that was replaced.
   if (row.providerSubscriptionId && row.providerSubscriptionId !== s.id) return false;
   let status = STATUS[s.status];
@@ -272,6 +274,22 @@ export async function applyProviderSubscription(db: DB, s: RazorpaySubscription)
     })
     .where(eq(subscriptions.ownerId, row.ownerId));
   return true;
+}
+
+/**
+ * Moves the owner to the Free plan: no charges, never expires, Free limits apply to anything new.
+ * A running paid subscription has to be cancelled (and run out) first so nobody loses paid days by accident.
+ */
+export async function switchToFree(db: DB, ownerId: string) {
+  const sub = await ensureSubscription(db, ownerId);
+  if (sub.plan === "free" && sub.status === "active") throw new Error("You're already on the Free plan");
+  const paidUntil = sub.currentPeriodEnd?.getTime() ?? 0;
+  if (sub.providerSubscriptionId && (sub.status === "active" || sub.status === "past_due")) throw new Error("Cancel your paid subscription first. You can switch to Free once it ends.");
+  if (sub.status === "cancelled" && paidUntil > Date.now()) throw new Error("Your paid plan is still running. You can switch to Free once it ends.");
+  await db
+    .update(subscriptions)
+    .set({ plan: "free", status: "active", pendingPlan: null, currentPeriodEnd: null, providerSubscriptionId: null, updatedAt: new Date() })
+    .where(eq(subscriptions.ownerId, ownerId));
 }
 
 export async function refreshFromProvider(db: DB, ownerId: string, fetchImpl?: typeof fetch) {

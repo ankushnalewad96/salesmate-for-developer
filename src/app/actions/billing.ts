@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireContext, roleError } from "@/lib/auth/session";
 import { isPlanId } from "@/lib/billing/plans";
-import { cancelSubscription, refreshFromProvider, startCheckout } from "@/lib/services/billing";
+import { cancelSubscription, refreshFromProvider, startCheckout, switchToFree } from "@/lib/services/billing";
 
 export type BillingState = { ok?: string; error?: string } | undefined;
 
@@ -70,4 +70,20 @@ export async function refreshBillingAction(_: BillingState): Promise<BillingStat
   }
   revalidatePath("/", "layout");
   return { ok: "Status updated" };
+}
+
+export async function chooseFreeAction(_: BillingState): Promise<BillingState> {
+  let ctx;
+  try {
+    ctx = await ownerContext();
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  try {
+    await switchToFree(ctx.db, ctx.user.id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/", "layout");
+  return { ok: "You're on the Free plan. Upgrade any time to add stores, people and automation." };
 }

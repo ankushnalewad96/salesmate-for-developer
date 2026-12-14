@@ -35,6 +35,13 @@ export function missingSetup(): SetupItem[] {
       how: "Settings → Environment Variables. Any random string of 16+ characters (run: openssl rand -hex 24).",
     });
   }
+  if (!process.env.RESEND_API_KEY) {
+    out.push({
+      key: "RESEND_API_KEY, REPORT_FROM_EMAIL",
+      why: "Sends the weekly and monthly performance reports sellers schedule in Settings → Email reports.",
+      how: "resend.com → API Keys → Create (free tier). Verify your domain there, then set REPORT_FROM_EMAIL to e.g. Reports <reports@yourdomain.com>.",
+    });
+  }
   return out;
 }
 

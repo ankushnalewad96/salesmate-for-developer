@@ -3,7 +3,6 @@ import { signOutAction, switchWorkspaceAction } from "@/app/actions/auth";
 import { requireContext } from "@/lib/auth/session";
 import { listStores } from "@/lib/services/stores";
 import { demoOnly } from "@/lib/setup";
-import { BRAND } from "@/lib/brand";
 import { CommandPalette } from "@/components/CommandPalette";
 import { SideNav } from "@/components/SideNav";
 import { eq } from "drizzle-orm";
@@ -13,6 +12,7 @@ import { ROLE_LABEL, staffOnlyPath, type Role } from "@/lib/roles";
 import { stopImpersonatingAction } from "@/app/actions/admin";
 import { headers } from "next/headers";
 import { entitlementsForWorkspace } from "@/lib/services/billing";
+import { brandForWorkspace } from "@/lib/services/branding";
 
 const NAV: { group: string; items: [string, string][] }[] = [
   { group: "Insights", items: [["/assistant", "AI assistant"], ["/recommendations", "Recommendations"], ["/boards", "Smart Boards"]] },
@@ -51,7 +51,7 @@ const ALWAYS_OPEN = ["/billing", "/settings"];
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { db, user, workspace, workspaces } = await requireContext();
   const stores = await listStores(db, workspace.id);
-  const ent = await entitlementsForWorkspace(db, workspace.id);
+  const [ent, brand] = await Promise.all([entitlementsForWorkspace(db, workspace.id), brandForWorkspace(db, workspace.id)]);
   const path = (await headers()).get("x-pathname") ?? "/";
   const locked = ent.enabled && !ent.active && !ALWAYS_OPEN.some((p) => path === p || path.startsWith(`${p}/`));
   const isClient = workspace.role === "client";
@@ -62,10 +62,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sample = stores.filter((s) => s.source === "sample").map((s) => s.name);
   const connected = stores.filter((s) => s.source === "live" || s.source === "env").length;
   return (
-    <div className="shell">
+    <div className="shell" style={brand.color ? ({ "--accent": brand.color } as React.CSSProperties) : undefined}>
       <aside className="sidebar">
         <div className="brand">
-          {BRAND}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {brand.logoUrl && <img src={brand.logoUrl} alt="" />}
+          {brand.name}
           <small>{workspace.name}</small>
         </div>
         {workspaces.length > 1 && (
@@ -117,7 +119,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         )}
         {ent.enabled && !isGuest && ent.status === "trialing" && ent.active && (
           <div className="banner">
-            Free trial: {ent.daysLeft} day{ent.daysLeft === 1 ? "" : "s"} left. <Link href="/billing">Choose a plan</Link> to keep your data syncing after the trial.
+            Free trial: {ent.daysLeft} day{ent.daysLeft === 1 ? "" : "s"} left. <Link href="/billing">Choose a plan</Link> to keep your data syncing after the trial, or stay on the Free plan.
           </div>
         )}
         {ent.enabled && ent.status === "past_due" && ent.active && (
@@ -131,7 +133,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ) : locked ? (
           <div className="card paywall">
             <h1>{ent.status === "trialing" ? "Your free trial has ended" : "Your plan isn't active"}</h1>
-            <p className="sub">Your stores, data and rules are saved. Choose a plan to pick up where you left off.</p>
+            <p className="sub">Your stores, data and rules are saved. Choose a paid plan to pick up where you left off, or switch to the Free plan (one marketplace account).</p>
             <Link className="btn" href="/billing">See plans</Link>
           </div>
         ) : (

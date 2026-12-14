@@ -1,4 +1,4 @@
-import { cancelSubscriptionAction, refreshBillingAction, subscribeAction } from "@/app/actions/billing";
+import { cancelSubscriptionAction, chooseFreeAction, refreshBillingAction, subscribeAction } from "@/app/actions/billing";
 import { ActionForm } from "@/components/ActionForm";
 import { PricingTable } from "@/components/PricingTable";
 import { requireStaff } from "@/lib/auth/session";
@@ -50,7 +50,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
           </div>
           <div>
             <div className="muted">{status === "trialing" ? "Trial ends" : status === "cancelled" ? "Access until" : "Renews"}</div>
-            <div>{date(status === "trialing" ? ent.trialEndsAt : ent.currentPeriodEnd) || "—"}</div>
+            <div>{ent.planId === "free" ? "Never (free)" : date(status === "trialing" ? ent.trialEndsAt : ent.currentPeriodEnd) || "—"}</div>
           </div>
           {sub?.pendingPlan && status !== "active" && (
             <div>
@@ -79,11 +79,13 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
       <PricingTable
         current={status === "active" || status === "cancelled" ? ent.planId : undefined}
         action={(plan) =>
-          managesOwn ? (
+          !managesOwn ? null : plan === "free" ? (
+            <ActionForm action={chooseFreeAction} submit="Switch to Free" />
+          ) : (
             <ActionForm action={subscribeAction} submit={status === "active" ? `Switch to ${PLANS[plan].name}` : `Choose ${PLANS[plan].name}`}>
               <input type="hidden" name="plan" value={plan} />
             </ActionForm>
-          ) : null
+          )
         }
       />
       <p className="muted">Payments are handled by Razorpay (UPI AutoPay, cards, net banking). Razorpay emails a receipt after each charge.</p>

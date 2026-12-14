@@ -40,6 +40,13 @@ export function missingSetup(): SetupItem[] {
 /** Settings that unlock optional features: shown on /setup but never block the site. */
 export function optionalSetup(): SetupItem[] {
   const out: SetupItem[] = [];
+  if (!process.env.ANTHROPIC_API_KEY) {
+    out.push({
+      key: "ANTHROPIC_API_KEY",
+      why: "Turns on the AI assistant, which answers questions about each seller's data. Each plan includes a monthly number of questions.",
+      how: "console.anthropic.com → API Keys → Create key. Usage is billed to that Anthropic account.",
+    });
+  }
   if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
     out.push({
       key: "RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET",

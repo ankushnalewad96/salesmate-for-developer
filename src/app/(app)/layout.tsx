@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { entitlementsForWorkspace } from "@/lib/services/billing";
 
 const NAV: { group: string; items: [string, string][] }[] = [
+  { group: "Insights", items: [["/assistant", "AI assistant"], ["/boards", "Smart Boards"]] },
   {
     group: "Ad report",
     items: [

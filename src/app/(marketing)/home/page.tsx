@@ -10,7 +10,10 @@ const FEATURES = [
   ["Ads that pay for themselves", "ACoS, TACoS, ROAS, CPC and conversion for every campaign, keyword and search term, compared with the previous period."],
   ["Real profit per product", "Fees, ad spend, returns and your product costs in one number, so you know which SKUs actually make money."],
   ["Automation rules", "Bid toward a target ACoS, pause wasted spend, harvest winning search terms and add negatives. Preview, then apply in one click or on a schedule."],
-  ["Hour-by-hour heatmaps", "See which hours and weekdays convert, and where spend is wasted."],
+  ["Weekday heatmaps", "See which weekdays convert, and where spend is wasted, week by week."],
+  ["AI assistant", "Ask \"what should I fix this week?\" and get answers with your own numbers: wasted search terms, campaigns to scale, SKUs to reorder."],
+  ["Search query performance", "Upload Brand Analytics SQP and SCP reports to see your share of impressions, clicks and purchases for every search query."],
+  ["Smart Boards", "Build your own dashboards from numbers, trends and lists, for yourself or each client."],
   ["Alerts before it hurts", "Stock running out, ACoS spikes, lost Buy Box and budget caps, flagged every morning."],
   ["Built for agencies", "Every client in its own workspace, a client overview, team roles and one bill."],
 ] as const;

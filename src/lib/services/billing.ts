@@ -81,7 +81,7 @@ function evaluate(sub: Subscription, now = Date.now()): Omit<Entitlements, "enab
   };
 }
 
-const UNLIMITED: Plan = { ...PLANS.agency, workspaces: Infinity, stores: Infinity, seats: Infinity };
+const UNLIMITED: Plan = { ...PLANS.agency, workspaces: Infinity, stores: Infinity, seats: Infinity, aiQuestions: Infinity };
 
 export async function entitlementsForOwner(db: DB, ownerId: string | null): Promise<Entitlements> {
   if (!billingEnabled() || !ownerId) {

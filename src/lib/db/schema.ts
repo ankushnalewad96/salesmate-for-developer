@@ -295,3 +295,51 @@ export const tags = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.entityType, t.entityKey, t.tag] })],
 );
+
+// ---------- AI assistant and Smart Boards ----------
+
+/** Questions asked to the AI assistant and its answers (history, and the monthly quota count). */
+export const aiMessages = pgTable(
+  "ai_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** The account owner billed for it, for the monthly quota */
+    ownerId: uuid("owner_id"),
+    question: text("question").notNull(),
+    answer: text("answer").notNull().default(""),
+    /** e.g. "2026-11-30..2026-12-13 amazon,flipkart" */
+    scope: text("scope").notNull().default(""),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_messages_workspace_idx").on(t.workspaceId, t.createdAt), index("ai_messages_owner_idx").on(t.ownerId, t.createdAt)],
+);
+
+export interface BoardWidget {
+  id: string;
+  type: "tile" | "trend" | "table";
+  /** retail or ad metric key */
+  metric: string;
+  /** table widgets: campaigns | search-terms | products | inventory | sqp */
+  source?: string;
+  title?: string;
+  /** null = use the board's own filters */
+  marketplaces?: string[] | null;
+}
+
+/** Smart Boards: a seller's own dashboards built from widgets. */
+export const boards = pgTable(
+  "boards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    widgets: jsonb("widgets").$type<BoardWidget[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("boards_workspace_idx").on(t.workspaceId)],
+);

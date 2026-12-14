@@ -49,13 +49,13 @@ body { margin: 0; background: var(--surface-0); color: var(--text-primary); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-.shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { background: var(--surface-1); border-right: 1px solid var(--border); padding: 20px 12px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
 .brand { font-weight: 700; font-size: 16px; padding: 0 10px 16px; }
 .brand small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
 .nav a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--text-primary); }
 .nav a:hover { background: var(--surface-2); text-decoration: none; }
-.main { padding: 24px 32px 48px; max-width: 1400px; }
+.main { padding: 24px 32px 48px; max-width: 1400px; min-width: 0; }
 .banner { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 16px; color: var(--text-secondary); font-size: 13px; }
 
 h1 { font-size: 22px; margin: 0 0 4px; }

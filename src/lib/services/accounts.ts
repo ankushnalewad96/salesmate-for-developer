@@ -162,14 +162,30 @@ export async function cancelInvite(db: DB, workspaceId: string, inviteId: string
 export const GUEST_DOMAIN = "guest.invalid";
 
 /** A throwaway account so visitors can explore with sample data; removed after a day by the scheduler. */
-export async function createGuest(db: DB) {
-  const id = randomToken().slice(0, 12).toLowerCase().replace(/[^a-z0-9]/g, "x");
+export const newGuestId = () => randomToken().slice(0, 12).toLowerCase().replace(/[^a-z0-9]/g, "x");
+
+export async function createGuest(db: DB, id = newGuestId()) {
   const [user] = await db
     .insert(users)
     .values({ email: `demo-${id}@${GUEST_DOMAIN}`, name: "Demo visitor", passwordHash: await hashPassword(randomToken()) })
     .returning();
   const workspace = await createWorkspace(db, user.id, "Demo store", { demo: true });
   return { user, workspace };
+}
+
+/** The demo account for a guest id, created (with an empty demo workspace) when this database doesn't have it yet. */
+export async function ensureGuest(db: DB, id: string) {
+  const [user] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.email, `demo-${id}@${GUEST_DOMAIN}`));
+  if (user) return { user, workspaceId: null as string | null };
+  try {
+    const g = await createGuest(db, id);
+    return { user: { id: g.user.id, email: g.user.email, name: g.user.name }, workspaceId: g.workspace.id as string | null };
+  } catch (e) {
+    // Two requests rebuilding the same guest at once: the other one won.
+    const [again] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.email, `demo-${id}@${GUEST_DOMAIN}`));
+    if (again) return { user: again, workspaceId: null as string | null };
+    throw e;
+  }
 }
 
 export async function deleteExpiredGuests(db: DB, maxAgeHours = 24) {

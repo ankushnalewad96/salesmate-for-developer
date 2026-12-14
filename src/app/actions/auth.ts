@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { clearSessionCookie, requireContext, SESSION_COOKIE, setSessionCookie, WORKSPACE_COOKIE } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { AuthError, createGuest, createSession, createWorkspace, deleteSession, requireMembership, signIn, signUp } from "@/lib/services/accounts";
+import { signDemoToken } from "@/lib/auth/demo-token";
+import { AuthError, newGuestId, createGuest, createSession, createWorkspace, deleteSession, requireMembership, signIn, signUp } from "@/lib/services/accounts";
 import { lastNDays } from "@/lib/dates";
 import { syncWorkspace } from "@/lib/services/sync";
 import { demoOnly } from "@/lib/setup";
@@ -83,10 +84,17 @@ export async function createWorkspaceAction(form: FormData) {
 
 export async function demoAction() {
   const db = await getDb();
-  const { user, workspace } = await createGuest(db);
-  // 30 days is enough to explore and keeps demo accounts small.
-  await syncWorkspace(db, workspace.id, undefined, lastNDays(30));
-  const s = await createSession(db, user.id);
-  await setSessionCookie(s.token, new Date(Date.now() + 86_400_000));
+  const id = newGuestId();
+  const { user, workspace } = await createGuest(db, id);
+  // 180 days covers every preset range and its comparison period.
+  await syncWorkspace(db, workspace.id, undefined, lastNDays(180));
+  const expires = new Date(Date.now() + 86_400_000);
+  if (demoOnly()) {
+    // No shared database: a signed guest id works on every server instance.
+    await setSessionCookie(signDemoToken(id), expires);
+  } else {
+    const s = await createSession(db, user.id);
+    await setSessionCookie(s.token, expires);
+  }
   redirect("/");
 }

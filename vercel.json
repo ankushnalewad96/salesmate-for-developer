@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "marketplace-sync": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/cron/sync",
+      "requestMethod": "GET"
+    }
+  }
+}

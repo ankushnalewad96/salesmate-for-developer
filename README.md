@@ -8,11 +8,18 @@ Sales, advertising and profit analytics for e-commerce sellers on **Amazon, Flip
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-npm test           # KPI, rules and sample-data tests
+npm run dev        # http://localhost:3000, create an account or click "Try the demo"
+npm test           # unit, connector (mocked APIs) and database tests
 ```
 
-No credentials are needed to try it: every marketplace runs on built-in, deterministic sample data until its API credentials are set. Copy `.env.example` to `.env.local` to connect real accounts.
+Local development needs no setup: without `DATABASE_URL` an embedded Postgres (PGlite) is created in `./.data`. New workspaces start on sample data; sellers connect their marketplace accounts under **Stores & sync**. Deploying: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Accounts, workspaces and data isolation
+
+- Email + password accounts (scrypt hashes, random session tokens stored only as SHA-256, httpOnly cookies). A "Try the demo" button creates a throwaway account that is removed after a day.
+- A **workspace** is one seller: its stores (one per marketplace), synced data, product costs, rules and action log. Every query is scoped to the stores of the signed-in user's workspace. Agencies can create several workspaces and switch between them; owners can add teammates.
+- Marketplace credentials are encrypted with AES-256-GCM (`ENCRYPTION_KEY`) and never sent back to the browser.
+- A scheduled job syncs each store every few hours into Postgres (first sync 90 days, then the last 35 days) and runs rules marked **auto-apply**.
 
 ## What's in the MVP
 
@@ -21,11 +28,12 @@ No credentials are needed to try it: every marketplace runs on built-in, determi
 | **Dashboard** | Total sales, orders, net profit, margin, ad spend, ad sales, ACoS, TACoS, ROAS, ad CVR, CPC, AOV, each with change vs the previous period. Organic vs ad sales chart, daily spend, per-marketplace comparison. Filter by marketplace and 7/14/30/60/90 days. |
 | **Campaigns** | Campaign and keyword performance (impressions, clicks, CTR, CPC, spend, ad sales, orders, CVR, ACoS, ROAS, budget used) and an hour-by-weekday ROAS heatmap. |
 | **Search terms** | Customer search-term report with "wasted spend" and "winner" flags. |
-| **Products & profit** | Per-SKU profit after COGS, marketplace fees, refunds and ads; inventory days of cover, Buy Box share, best seller rank. |
-| **Automation rules** | Six rule types: bid to target ACoS, pause wasted-spend keywords, harvest converting search terms, negate non-converting terms, raise budgets of capped winners, pause ads on low stock. Every rule previews its changes; apply writes to the action log (simulated in sample mode). |
+| **Products & profit** | Per-SKU profit after COGS (editable), marketplace fees, refunds and ads; inventory days of cover, Buy Box share, best seller rank. |
+| **Automation rules** | Six rule types: bid to target ACoS, pause wasted-spend keywords, harvest converting search terms, negate non-converting terms, raise budgets of capped winners, pause ads on low stock. Thresholds, lookback, marketplaces and auto-apply are editable per workspace. Every rule previews its changes; applying sends them to the marketplace and logs each result. |
 | **Alerts** | Stock-out risk, low Buy Box share, sales drops and ACoS spikes vs the previous period. |
-| **Connections** | Shows each marketplace's mode (sample/live), capabilities and missing credentials. |
-| **API** | `GET /api/kpis`, `GET /api/rules/preview`, `POST /api/rules/apply`, `GET /api/actions` (all accept `?mp=amazon,flipkart&days=30`). |
+| **Stores & sync** | Connect each marketplace (encrypted credentials), upload Meesho / Flipkart Ads reports, set fee defaults, sync now, see sync errors. |
+| **Workspace** | Rename, members, create another seller workspace. |
+| **API** (signed-in session) | `GET /api/kpis?mp=amazon,flipkart&days=30`, `GET /api/rules/preview`, `POST /api/rules/apply`, `GET /api/actions`, `POST /api/sync`; `GET /api/health`. |
 
 ## KPI definitions
 
@@ -49,4 +57,4 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and ho
 | Flipkart | Seller API v3 (orders, returns, listing price & stock); Flipkart Ads via report CSV exports | `FLIPKART_APP_ID`, `FLIPKART_APP_SECRET` | `FLIPKART_ADS_REPORT_DIR`, `FLIPKART_COMMISSION_PCT`, `FLIPKART_FULFILMENT_FEE` |
 | Meesho | Supplier Panel order and inventory CSV exports | `MEESHO_REPORT_DIR` | `MEESHO_FULFILMENT_FEE` |
 
-How to get each key: [docs/CONNECTING.md](docs/CONNECTING.md). A marketplace with missing required keys keeps running on sample data; if a live marketplace fails to load, the others still show and the error appears above the page.
+Sellers enter these on the **Stores & sync** page (the env var names apply to single-tenant self-hosting). How to get each key: [docs/CONNECTING.md](docs/CONNECTING.md).

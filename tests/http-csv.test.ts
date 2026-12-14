@@ -47,3 +47,12 @@ describe("csv", () => {
     ]);
   });
 });
+
+describe("http network errors", () => {
+  it("retries then reports the cause", async () => {
+    let n = 0;
+    const err = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    await expect(request("https://api.example.test/x", {}, { fetchImpl: async () => { n++; throw err; }, sleep: async () => {} })).rejects.toThrow("Network error calling api.example.test: ENOTFOUND");
+    expect(n).toBe(3);
+  });
+});

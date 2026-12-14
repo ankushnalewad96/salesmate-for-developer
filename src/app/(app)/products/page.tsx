@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { saveCostsAction } from "@/app/actions/workspace";
+import { ActionForm } from "@/components/ActionForm";
 import { FilterBar } from "@/components/FilterBar";
 import { productRows, unitCosts } from "@/lib/kpi";
 import { inr, MARKETPLACE_LABEL, num, pct } from "@/lib/format";
@@ -18,10 +20,12 @@ export default async function Products({ searchParams }: { searchParams: SearchP
 
       <div className="card">
         <h2>Profitability</h2>
+        <p className="sub">Enter each product&apos;s landed cost (COGS) so profit is accurate. Marketplaces don&apos;t report it.</p>
+        <ActionForm action={saveCostsAction} submit="Save costs">
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Product</th><th className="left">Marketplace</th><th>Price</th><th>Unit margin before ads</th><th>Units</th><th>Sales</th><th>Ad spend</th><th>TACoS</th><th>Fees</th><th>Net profit</th><th>Margin</th><th>Return rate</th></tr>
+              <tr><th>Product</th><th className="left">Marketplace</th><th>Price</th><th>Cost (COGS) ₹</th><th>Unit margin before ads</th><th>Units</th><th>Sales</th><th>Ad spend</th><th>TACoS</th><th>Fees</th><th>Net profit</th><th>Margin</th><th>Return rate</th></tr>
             </thead>
             <tbody>
               {rows.map(({ product: p, kpis: k }) => (
@@ -29,6 +33,7 @@ export default async function Products({ searchParams }: { searchParams: SearchP
                   <td className="wrap">{p.title}<div className="muted">{p.sku} · {p.listingId}</div></td>
                   <td className="left">{MARKETPLACE_LABEL[p.marketplace]}</td>
                   <td>{inr(p.price)}</td>
+                  <td><input className="cost-input" name={`cogs|${p.marketplace}|${p.sku}`} type="number" min={0} step="any" defaultValue={p.cogs || ""} placeholder="0" aria-label={`Cost of ${p.sku}`} /></td>
                   <td>{inr(unitCosts(p).contribution)}</td>
                   <td>{num(k.units)}</td>
                   <td>{inr(k.revenue)}</td>
@@ -43,6 +48,7 @@ export default async function Products({ searchParams }: { searchParams: SearchP
             </tbody>
           </table>
         </div>
+        </ActionForm>
       </div>
 
       <div className="card">

@@ -110,3 +110,22 @@ details summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
 .bar-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .bar-cell span.bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); }
 .banner.error { color: var(--text-primary); }
+
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 28px; width: 100%; max-width: 400px; display: grid; gap: 14px; }
+.auth-card h1 { margin: 0; }
+.auth-card .sub { margin: 0; }
+label { display: grid; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); }
+input[type="checkbox"] { width: 16px; height: 16px; padding: 0; }
+.ws-switch { display: flex; gap: 6px; padding: 0 10px 12px; }
+.ws-switch select { flex: 1; min-width: 0; }
+.me { position: absolute; bottom: 16px; left: 22px; right: 12px; font-size: 12px; }
+.link-btn { border: 0; background: none; color: var(--accent); padding: 4px 0; font: inherit; cursor: pointer; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.inline-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.check { display: inline-flex; gap: 6px; align-items: center; flex-direction: row; color: var(--text-primary); font-size: 13px; }
+.cost-input { width: 90px; text-align: right; padding: 4px 6px; }
+.ok-note { color: var(--good); font-size: 13px; }
+.auth-wrap { width: 100%; max-width: 400px; display: grid; gap: 12px; }
+.demo-card { display: grid; gap: 6px; text-align: center; font-size: 12px; }

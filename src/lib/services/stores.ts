@@ -1,0 +1,147 @@
+import { and, asc, desc, eq } from "drizzle-orm";
+import { AmazonConnector } from "../connectors/amazon";
+import { INDIA_MARKETPLACE_ID, type AmazonCredentials } from "../connectors/amazon/config";
+import { FlipkartConnector } from "../connectors/flipkart";
+import type { FlipkartCredentials } from "../connectors/flipkart/client";
+import { MeeshoConnector } from "../connectors/meesho";
+import { connectorFromEnv } from "../connectors/registry";
+import type { ReportFile, ReportSource } from "../connectors/report-source";
+import { SampleConnector } from "../connectors/sample";
+import type { MarketplaceConnector } from "../connectors/types";
+import { decryptJson, encryptJson } from "../crypto";
+import type { DB } from "../db";
+import { reportFiles, stores } from "../db/schema";
+import type { MarketplaceId } from "../types";
+
+export type Store = typeof stores.$inferSelect;
+
+export interface StoreCredentials {
+  amazon: AmazonCredentials;
+  flipkart: FlipkartCredentials;
+  meesho: Record<string, never>;
+}
+
+/** Fields shown on the connect form, in order. Secrets are never sent back to the browser. */
+export const CREDENTIAL_FIELDS: Record<MarketplaceId, { key: string; label: string; secret?: boolean; optional?: boolean; placeholder?: string }[]> = {
+  amazon: [
+    { key: "spClientId", label: "SP-API LWA client ID" },
+    { key: "spClientSecret", label: "SP-API LWA client secret", secret: true },
+    { key: "spRefreshToken", label: "SP-API refresh token", secret: true },
+    { key: "sellerId", label: "Seller ID (merchant token)" },
+    { key: "marketplaceId", label: "Marketplace ID", optional: true, placeholder: INDIA_MARKETPLACE_ID },
+    { key: "adsClientId", label: "Ads API client ID", optional: true },
+    { key: "adsClientSecret", label: "Ads API client secret", secret: true, optional: true },
+    { key: "adsRefreshToken", label: "Ads API refresh token", secret: true, optional: true },
+    { key: "adsProfileId", label: "Ads profile ID (India)", optional: true },
+  ],
+  flipkart: [
+    { key: "appId", label: "Seller API application ID" },
+    { key: "appSecret", label: "Seller API application secret", secret: true },
+  ],
+  meesho: [],
+};
+
+export async function listStores(db: DB, workspaceId: string): Promise<Store[]> {
+  return db.select().from(stores).where(eq(stores.workspaceId, workspaceId)).orderBy(asc(stores.marketplace));
+}
+
+export async function getStore(db: DB, workspaceId: string, storeId: string): Promise<Store> {
+  const [s] = await db.select().from(stores).where(and(eq(stores.id, storeId), eq(stores.workspaceId, workspaceId)));
+  if (!s) throw new Error("Store not found");
+  return s;
+}
+
+/** Saves credentials (encrypted) and switches the store to live data. Empty secret fields keep their saved value. */
+export async function saveCredentials(db: DB, workspaceId: string, storeId: string, input: Record<string, string>) {
+  const store = await getStore(db, workspaceId, storeId);
+  const fields = CREDENTIAL_FIELDS[store.marketplace];
+  const previous = store.credentialsEnc ? decryptJson<Record<string, string>>(store.credentialsEnc) : {};
+  const merged: Record<string, string> = {};
+  for (const f of fields) {
+    const v = (input[f.key] ?? "").trim() || (f.secret ? previous[f.key] ?? "" : "");
+    if (!v && !f.optional) throw new Error(`${f.label} is required`);
+    if (v) merged[f.key] = v;
+  }
+  if (store.marketplace === "amazon") {
+    merged.region = "eu";
+    merged.marketplaceId ||= INDIA_MARKETPLACE_ID;
+    const ads = ["adsClientId", "adsClientSecret", "adsRefreshToken", "adsProfileId"].filter((k) => merged[k]);
+    if (ads.length && ads.length < 4) throw new Error("Fill in all four Ads API fields, or none of them");
+  }
+  await db
+    .update(stores)
+    .set({ source: "live", credentialsEnc: fields.length ? encryptJson(merged) : null, lastSyncAt: null, lastSyncStatus: null, lastSyncError: null })
+    .where(eq(stores.id, store.id));
+}
+
+export async function useSampleData(db: DB, workspaceId: string, storeId: string) {
+  const store = await getStore(db, workspaceId, storeId);
+  await db.update(stores).set({ source: "sample", credentialsEnc: null, lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));
+}
+
+export async function updateStoreSettings(db: DB, workspaceId: string, storeId: string, settings: Record<string, number>) {
+  const store = await getStore(db, workspaceId, storeId);
+  await db.update(stores).set({ settings: { ...store.settings, ...settings } }).where(eq(stores.id, store.id));
+}
+
+export async function addReportFile(db: DB, workspaceId: string, storeId: string, kind: string, name: string, content: string) {
+  const store = await getStore(db, workspaceId, storeId);
+  const allowed = store.marketplace === "meesho" ? ["meesho_orders", "meesho_inventory"] : store.marketplace === "flipkart" ? ["flipkart_ads"] : [];
+  if (!allowed.includes(kind)) throw new Error("This report type isn't used for this marketplace");
+  if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
+  await db.insert(reportFiles).values({ storeId: store.id, kind, name, content });
+  if (store.marketplace === "meesho" && store.source === "sample") {
+    await db.update(stores).set({ source: "live", lastSyncAt: null }).where(eq(stores.id, store.id));
+  }
+}
+
+export async function listReportFiles(db: DB, storeId: string) {
+  return db
+    .select({ id: reportFiles.id, kind: reportFiles.kind, name: reportFiles.name, uploadedAt: reportFiles.uploadedAt })
+    .from(reportFiles)
+    .where(eq(reportFiles.storeId, storeId))
+    .orderBy(desc(reportFiles.uploadedAt));
+}
+
+export async function deleteReportFile(db: DB, workspaceId: string, storeId: string, fileId: string) {
+  await getStore(db, workspaceId, storeId);
+  await db.delete(reportFiles).where(and(eq(reportFiles.id, fileId), eq(reportFiles.storeId, storeId)));
+}
+
+class DbReportSource implements ReportSource {
+  constructor(
+    private db: DB,
+    private storeId: string,
+  ) {}
+  async list(kind: string): Promise<ReportFile[]> {
+    const rows = await this.db
+      .select()
+      .from(reportFiles)
+      .where(and(eq(reportFiles.storeId, this.storeId), eq(reportFiles.kind, kind)))
+      .orderBy(asc(reportFiles.uploadedAt));
+    return rows.map((r) => ({ name: r.name, kind: r.kind, content: r.content }));
+  }
+}
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+export function connectorForStore(db: DB, store: Store): MarketplaceConnector {
+  if (store.source === "sample") return new SampleConnector(store.marketplace);
+  if (store.source === "env") {
+    if (process.env.SINGLE_TENANT !== "true") throw new Error("Environment credentials are only allowed when SINGLE_TENANT=true");
+    return connectorFromEnv(store.marketplace);
+  }
+  const creds = store.credentialsEnc ? decryptJson<Record<string, string>>(store.credentialsEnc) : {};
+  const reports = new DbReportSource(db, store.id);
+  switch (store.marketplace) {
+    case "amazon":
+      return new AmazonConnector(creds as unknown as AmazonCredentials);
+    case "flipkart":
+      return new FlipkartConnector(
+        { ...(creds as unknown as FlipkartCredentials), defaultCommissionPct: num(store.settings.commissionPct), defaultFulfilmentFee: num(store.settings.fulfilmentFee) },
+        reports,
+      );
+    case "meesho":
+      return new MeeshoConnector(reports, { defaultFulfilmentFee: num(store.settings.fulfilmentFee) });
+  }
+}

@@ -1,0 +1,45 @@
+# Deployment
+
+The app is a single Next.js service plus Postgres. A scheduled call to `/api/cron/sync` keeps marketplace data fresh: every call syncs stores not synced in the last 5 hours (oldest first, within a 4-minute budget), runs auto-apply rules, and removes demo accounts older than a day.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres connection string. Migrations in `drizzle/` run automatically at startup (guarded by an advisory lock). |
+| `ENCRYPTION_KEY` | yes | 32 random bytes, base64. Encrypts marketplace credentials (AES-256-GCM). Don't change it after sellers connect accounts. |
+| `CRON_SECRET` | yes | ≥16 random characters. The scheduler sends `Authorization: Bearer $CRON_SECRET`. |
+| `ALLOW_SIGNUPS` | no | `false` = only the first user can sign up. |
+| `SINGLE_TENANT` | no | `true` = new workspaces use the marketplace keys from env vars. Only for a private, single-seller server. |
+
+Generate secrets:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # ENCRYPTION_KEY
+node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"      # CRON_SECRET
+```
+
+## Vercel
+
+1. Import the GitHub repository at vercel.com/new (framework: Next.js, no build settings needed).
+2. **Storage → Create Database → Neon (Postgres)** and connect it to the project. This sets `DATABASE_URL`.
+3. **Settings → Environment Variables**: add `ENCRYPTION_KEY` and `CRON_SECRET` for Production.
+4. Redeploy. `vercel.json` registers a schedule that calls `/api/cron/sync` every 30 minutes (Vercel sends the `CRON_SECRET` bearer token).
+5. For a public site, keep **Settings → Deployment Protection → Vercel Authentication** off for production.
+
+Health check: `GET /api/health`.
+
+## Docker (any VPS)
+
+```bash
+cp .env.example .env      # set POSTGRES_PASSWORD, ENCRYPTION_KEY, CRON_SECRET
+docker compose up -d --build
+```
+
+This starts Postgres 17, the app on port 3000, and a small scheduler container that calls the sync endpoint every 30 minutes. Put a reverse proxy with HTTPS (Caddy, nginx, a load balancer) in front of port 3000; session cookies are `Secure` in production.
+
+## CI
+
+`.github/workflows/ci.yml` runs type checking, tests, the production build and `drizzle-kit check` on every push and pull request.
+
+## Changing the schema
+
+Edit `src/lib/db/schema.ts`, then `npm run db:generate` and commit the new file in `drizzle/`. It is applied on the next deploy.

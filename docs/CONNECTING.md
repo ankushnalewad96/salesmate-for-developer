@@ -1,6 +1,6 @@
 # Connecting your marketplaces
 
-Each marketplace switches from sample data to live data as soon as its **required** keys are set (in `.env.local`, or your host's environment variables). The Connections page shows which keys it has found.
+Enter keys on the **Stores & sync** page of your workspace; they are encrypted before being stored, and the store switches from sample to live data after the first successful sync. (For a private single-seller server you can instead set the environment variables named below with `SINGLE_TENANT=true`.)
 
 ## Amazon (amazon.in)
 
@@ -33,17 +33,17 @@ Covered today: Sponsored Products (campaigns, ad groups, keywords, product ads, 
 
 ### Flipkart Ads (optional): campaign and search-query performance
 
-Flipkart Ads has no public API. Download the campaign or search-query report from the Flipkart Ads console as CSV and put it in the folder named by `FLIPKART_ADS_REPORT_DIR` (or a `flipkart_ads/` subfolder). Overlapping exports are de-duplicated. Recognised columns include *Date, Campaign ID, Campaign Name, Query/Keyword, FSN, Views, Clicks, Ad Spend, Direct/Indirect Units Sold, Direct/Indirect Revenue*. Bid changes proposed by automation rules are listed for you to apply in the Ads console.
+Flipkart Ads has no public API. Download the campaign or search-query report from the Flipkart Ads console as CSV and upload it on the Stores & sync page (self-hosted: or put it in `FLIPKART_ADS_REPORT_DIR`). Overlapping exports are de-duplicated. Recognised columns include *Date, Campaign ID, Campaign Name, Query/Keyword, FSN, Views, Clicks, Ad Spend, Direct/Indirect Units Sold, Direct/Indirect Revenue*. Bid changes proposed by automation rules are listed for you to apply in the Ads console.
 
 ## Meesho
 
 Meesho has no public seller API. From the **Supplier Panel**, export:
 
-- **Orders** (Orders → Download) into `<MEESHO_REPORT_DIR>/meesho_orders/`
-- **Inventory** (Inventory → Download) into `<MEESHO_REPORT_DIR>/meesho_inventory/`
+- **Orders** (Orders → Download)
+- **Inventory** (Inventory → Download)
 
-Set `MEESHO_REPORT_DIR` to that folder. Cancelled orders are skipped; RTO and returns count as returned units.
+and upload them on the Stores & sync page (self-hosted alternative: `<MEESHO_REPORT_DIR>/meesho_orders/` and `/meesho_inventory/`). Cancelled orders are skipped; RTO and returns count as returned units.
 
 ## Product costs
 
-Marketplaces don't know your cost of goods, so live products start with a COGS of ₹0 and profit is overstated until costs are entered. Per-SKU costs are part of the next release (database + settings).
+Marketplaces don't know your cost of goods, so live products start with a COGS of ₹0. Enter each product's landed cost in the Cost column on **Products & profit**; costs are kept across syncs.

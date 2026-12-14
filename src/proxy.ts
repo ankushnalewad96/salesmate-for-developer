@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/signup", "/api/cron", "/api/health"];
+const PUBLIC = ["/login", "/signup", "/setup", "/api/cron", "/api/health"];
 
 /**
  * Fast gate: requests without a session cookie go to /login. The session itself

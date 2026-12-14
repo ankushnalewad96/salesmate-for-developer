@@ -6,7 +6,7 @@ import { applyRule } from "@/lib/services/automation";
 export async function POST(req: Request) {
   const ctx = await apiContext();
   if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  const denied = roleError(ctx.workspace.role, "member");
+  const denied = roleError(ctx.workspace, "member");
   if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { ruleId?: string };
   try {

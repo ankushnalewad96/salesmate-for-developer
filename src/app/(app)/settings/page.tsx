@@ -1,18 +1,13 @@
 import { eq } from "drizzle-orm";
-import { addMemberAction, cancelInviteAction, removeMemberAction, renameWorkspaceAction, setMemberRoleAction } from "@/app/actions/workspace";
+import { addMemberAction, cancelInviteAction, deleteWorkspaceAction, removeMemberAction, renameWorkspaceAction, setMemberRoleAction } from "@/app/actions/workspace";
+import { ASSIGNABLE_ROLES, ROLE_HELP, ROLE_LABEL, type Role } from "@/lib/roles";
 import { ActionForm } from "@/components/ActionForm";
-import { requireContext } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
 import { invites, memberships, users } from "@/lib/db/schema";
 
-const ROLE_HELP = {
-  owner: "Everything, including billing",
-  admin: "Connect stores, manage the team and settings",
-  member: "Upload reports, sync, edit costs and apply rules",
-  viewer: "Read-only",
-} as const;
 
 export default async function Settings() {
-  const { db, user, workspace } = await requireContext();
+  const { db, user, workspace, workspaces } = await requireStaff();
   const members = await db
     .select({ id: users.id, email: users.email, name: users.name, role: memberships.role })
     .from(memberships)
@@ -20,11 +15,16 @@ export default async function Settings() {
     .where(eq(memberships.workspaceId, workspace.id));
   const pending = await db.select().from(invites).where(eq(invites.workspaceId, workspace.id));
   const isAdmin = workspace.role === "owner" || workspace.role === "admin";
+  const isOwner = workspace.role === "owner";
+  const label = (r: string) => ROLE_LABEL[r as Role] ?? r;
 
   return (
     <>
       <h1>Team & settings</h1>
-      <p className="sub">A workspace holds one seller&apos;s stores, data and rules. Data is never shared between workspaces.</p>
+      <p className="sub">
+        A workspace holds one seller&apos;s (one client&apos;s) stores, data and rules. Data is never shared between workspaces. People only see the workspaces they&apos;re added to, so
+        add a manager to just the clients they work on.
+      </p>
 
       <div className="card">
         <h2>Team</h2>
@@ -40,14 +40,14 @@ export default async function Settings() {
                     <form action={setMemberRoleAction} className="inline-form">
                       <input type="hidden" name="userId" value={m.id} />
                       <select name="role" defaultValue={m.role} aria-label={`Role for ${m.email}`}>
-                        <option value="admin">admin</option>
-                        <option value="member">member</option>
-                        <option value="viewer">viewer</option>
+                        {ASSIGNABLE_ROLES.map((r) => (
+                          <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                        ))}
                       </select>
                       <button className="link-btn">Save</button>
                     </form>
                   ) : (
-                    m.role
+                    label(m.role)
                   )}
                 </td>
                 <td>
@@ -64,7 +64,7 @@ export default async function Settings() {
               <tr key={i.id}>
                 <td className="left">{i.email}</td>
                 <td className="left muted">Invited, not signed up yet</td>
-                <td className="left">{i.role}</td>
+                <td className="left">{label(i.role)}</td>
                 <td>
                   {isAdmin && (
                     <form action={cancelInviteAction}>
@@ -87,15 +87,34 @@ export default async function Settings() {
               <label>
                 Role
                 <select name="role" defaultValue="member">
-                  <option value="admin">Admin: {ROLE_HELP.admin}</option>
-                  <option value="member">Member: {ROLE_HELP.member}</option>
-                  <option value="viewer">Viewer: {ROLE_HELP.viewer}</option>
+                  {ASSIGNABLE_ROLES.map((r) => (
+                    <option key={r} value={r}>{ROLE_LABEL[r]}: {ROLE_HELP[r]}</option>
+                  ))}
                 </select>
               </label>
             </div>
+            {workspaces.length > 1 && (
+              <label className="check">
+                <input type="checkbox" name="allClients" /> Also give them this role in every other client you manage (not for client logins)
+              </label>
+            )}
             <p className="muted">If they don&apos;t have an account yet, they get access as soon as they sign up with this email.</p>
           </ActionForm>
         )}
+      </div>
+
+      <div className="card">
+        <h2>What each role can do</h2>
+        <table>
+          <tbody>
+            {(["owner", ...ASSIGNABLE_ROLES] as Role[]).map((r) => (
+              <tr key={r}>
+                <td className="left"><strong>{ROLE_LABEL[r]}</strong></td>
+                <td className="left">{ROLE_HELP[r]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="card">
@@ -104,6 +123,18 @@ export default async function Settings() {
           <input name="name" defaultValue={workspace.name} required />
         </ActionForm>
       </div>
+      {isOwner && workspaces.length > 1 && (
+        <div className="card">
+          <h2>Delete this workspace</h2>
+          <p className="muted">Deletes {workspace.name} with all its stores, data, rules, boards and team access. This can&apos;t be undone.</p>
+          <ActionForm action={deleteWorkspaceAction} submit="Delete workspace">
+            <label>
+              Type <strong>{workspace.name}</strong> to confirm
+              <input name="confirm" required autoComplete="off" />
+            </label>
+          </ActionForm>
+        </div>
+      )}
     </>
   );
 }

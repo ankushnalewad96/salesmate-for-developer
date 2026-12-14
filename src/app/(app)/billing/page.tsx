@@ -1,7 +1,7 @@
 import { cancelSubscriptionAction, refreshBillingAction, subscribeAction } from "@/app/actions/billing";
 import { ActionForm } from "@/components/ActionForm";
 import { PricingTable } from "@/components/PricingTable";
-import { requireContext } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
 import { PLANS } from "@/lib/billing/plans";
 import { entitlementsForOwner, ownerOf, usageForOwner } from "@/lib/services/billing";
 
@@ -11,7 +11,7 @@ const STATUS_LABEL = { trialing: "Free trial", active: "Active", past_due: "Paym
 const date = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "");
 
 export default async function Billing({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { db, user, workspace } = await requireContext();
+  const { db, user, workspace } = await requireStaff();
   const { notice } = await searchParams;
   const ownerId = await ownerOf(db, workspace.id);
   const managesOwn = ownerId === user.id;

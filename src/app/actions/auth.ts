@@ -2,10 +2,10 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { clearSessionCookie, requireContext, SESSION_COOKIE, setSessionCookie, WORKSPACE_COOKIE } from "@/lib/auth/session";
+import { clearSessionCookie, requireContext, roleError, SESSION_COOKIE, setSessionCookie, WORKSPACE_COOKIE } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { signDemoToken } from "@/lib/auth/demo-token";
-import { AuthError, newGuestId, createGuest, createSession, createWorkspace, deleteSession, requireMembership, signIn, signUp } from "@/lib/services/accounts";
+import { AuthError, newGuestId, createGuest, createSession, createClientWorkspace, deleteSession, requireMembership, signIn, signUp } from "@/lib/services/accounts";
 import { lastNDays } from "@/lib/dates";
 import { syncWorkspace } from "@/lib/services/sync";
 import { demoOnly } from "@/lib/setup";
@@ -68,16 +68,19 @@ export async function switchWorkspaceAction(form: FormData) {
   redirect("/");
 }
 
+/** New client workspace, billed to the current workspace's owner. Owners and admins only. */
 export async function createWorkspaceAction(form: FormData) {
-  const { db, user } = await requireContext();
+  const { db, user, workspace } = await requireContext();
+  const denied = roleError(workspace, "admin");
+  if (denied) throw new Error(denied);
   const name = String(form.get("name") ?? "").trim() || "New workspace";
   try {
-    await assertWithinLimit(db, { ownerId: user.id }, "workspaces");
+    await assertWithinLimit(db, { workspaceId: workspace.id }, "workspaces");
   } catch (e) {
     if (e instanceof PlanLimitError) redirect(`/billing?notice=${encodeURIComponent(e.message)}`);
     throw e;
   }
-  const ws = await createWorkspace(db, user.id, name);
+  const ws = await createClientWorkspace(db, user.id, workspace.id, name);
   (await cookies()).set(WORKSPACE_COOKIE, ws.id, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 365 * 86400 });
   redirect("/stores");
 }

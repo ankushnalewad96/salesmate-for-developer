@@ -6,6 +6,11 @@ import { demoOnly } from "@/lib/setup";
 import { BRAND } from "@/lib/brand";
 import { CommandPalette } from "@/components/CommandPalette";
 import { SideNav } from "@/components/SideNav";
+import { eq } from "drizzle-orm";
+import { users } from "@/lib/db/schema";
+import { isSuperAdmin } from "@/lib/admin";
+import { ROLE_LABEL, staffOnlyPath, type Role } from "@/lib/roles";
+import { stopImpersonatingAction } from "@/app/actions/admin";
 import { headers } from "next/headers";
 import { entitlementsForWorkspace } from "@/lib/services/billing";
 
@@ -48,6 +53,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ent = await entitlementsForWorkspace(db, workspace.id);
   const path = (await headers()).get("x-pathname") ?? "/";
   const locked = ent.enabled && !ent.active && !ALWAYS_OPEN.some((p) => path === p || path.startsWith(`${p}/`));
+  const isClient = workspace.role === "client";
+  // A brand's client login sees reports only: no stores, team, clients, billing or automation.
+  const nav = isClient ? NAV.map((g) => ({ ...g, items: g.items.filter(([href]) => !staffOnlyPath(href)) })).filter((g) => g.items.length) : NAV;
+  const impersonating = user.impersonatorId ? await db.select({ email: users.email }).from(users).where(eq(users.id, user.impersonatorId)).then((r) => r[0]?.email ?? "admin") : null;
   const isGuest = user.email.endsWith("@guest.invalid");
   const sample = stores.filter((s) => s.source === "sample").map((s) => s.name);
   const connected = stores.filter((s) => s.source === "live" || s.source === "env").length;
@@ -68,16 +77,28 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <button className="btn secondary">Switch</button>
           </form>
         )}
-        <CommandPalette pages={NAV.flatMap((g) => g.items)} />
-        <SideNav groups={NAV} />
+        <CommandPalette pages={nav.flatMap((g) => g.items)} />
+        <SideNav groups={nav} />
         <div className="me">
           <div className="muted">{user.email}</div>
+          <div className="muted">{ROLE_LABEL[workspace.role as Role] ?? workspace.role}</div>
+          {isSuperAdmin(user.email) && !impersonating && (
+            <Link href="/admin" className="link-btn">Platform admin</Link>
+          )}
           <form action={signOutAction}>
             <button className="link-btn">Sign out</button>
           </form>
         </div>
       </aside>
       <main className="main">
+        {impersonating && (
+          <div className="banner error">
+            Support view: you ({impersonating}) are signed in as {user.email}. Changes you make are real.
+            <form action={stopImpersonatingAction} style={{ display: "inline", marginLeft: 8 }}>
+              <button className="link-btn">Back to platform admin</button>
+            </form>
+          </div>
+        )}
         {demoOnly() && (
           <div className="banner">
             Temporary demo: this site has no database yet, so the demo may reset at any time. <Link href="/setup">Site setup</Link>
@@ -101,7 +122,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {ent.enabled && ent.status === "past_due" && ent.active && (
           <div className="banner error">The last payment didn&apos;t go through. <Link href="/billing">Update payment</Link> to avoid interruption.</div>
         )}
-        {locked ? (
+        {workspace.suspended != null ? (
+          <div className="card paywall">
+            <h1>This account is suspended</h1>
+            <p className="sub">{workspace.suspended || "Access to this account has been paused."} Your data is kept. Contact support to restore access.</p>
+          </div>
+        ) : locked ? (
           <div className="card paywall">
             <h1>{ent.status === "trialing" ? "Your free trial has ended" : "Your plan isn't active"}</h1>
             <p className="sub">Your stores, data and rules are saved. Choose a plan to pick up where you left off.</p>

@@ -41,6 +41,13 @@ export function missingSetup(): SetupItem[] {
 /** Settings that unlock optional features: shown on /setup but never block the site. */
 export function optionalSetup(): SetupItem[] {
   const out: SetupItem[] = [];
+  if (!process.env.SUPER_ADMIN_EMAILS) {
+    out.push({
+      key: "SUPER_ADMIN_EMAILS",
+      why: "Opens the platform admin panel at /admin for you: every customer, their plan and usage, MRR, trials, suspending accounts and viewing the app as a customer for support.",
+      how: "Your own account email (sign up first). Separate several with commas.",
+    });
+  }
   if (!llmConfigured()) {
     out.push({
       key: "AI_API_KEY",

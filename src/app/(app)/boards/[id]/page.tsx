@@ -1,3 +1,4 @@
+import { atLeast } from "@/lib/roles";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { addWidgetAction, deleteBoardAction, renameBoardAction, widgetAction } from "@/app/actions/boards";
@@ -86,7 +87,7 @@ export default async function BoardPage({ params, searchParams }: { params: Prom
   const needsTrend = board.widgets.some((w) => w.type === "trend");
   const trend = needsTrend ? retailTrend(page.current, g) : [];
   const sqp = board.widgets.some((w) => w.source === "sqp") ? await sqpView(page.db, page.workspace.id) : null;
-  const canEdit = page.workspace.role !== "viewer";
+  const canEdit = atLeast(page.workspace.role, "member");
 
   return (
     <>

@@ -43,6 +43,13 @@
       "when": 1797244932759,
       "tag": "0005_ai_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797253863669,
+      "tag": "0006_roles_admin",
+      "breakpoints": true
     }
   ]
 }

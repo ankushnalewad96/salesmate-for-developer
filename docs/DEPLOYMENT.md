@@ -70,3 +70,17 @@ The assistant talks to any OpenAI-compatible chat API, so it runs on open-source
    - Self-hosted Ollama or vLLM: `http://<your-server>:11434/v1` and the model you pulled (no key needed). Vercel must be able to reach that server.
 
 Each question sends a compact JSON snapshot of the workspace's data for the selected period (KPIs, the top 25 campaigns, top search terms, top 30 products, stock risks and the latest SQP week). The question and answer are stored in `ai_messages`, which also counts each plan's monthly allowance: Starter 100, Growth 500, Agency 2,000. Demo visitors get 5 questions. Free tiers have per-minute token limits; when one is hit the assistant asks the user to try again in a minute.
+
+## Roles and the platform admin panel
+
+Set `SUPER_ADMIN_EMAILS` to your own account email (comma-separated for several). Those accounts see "Platform admin" in the sidebar and can open `/admin`; everyone else gets a 404 there.
+
+- **Platform admin** (`/admin`): every customer with plan, status, MRR, usage and last sign-in; signups and churn by month; revenue by plan. Per customer: extend the trial, give a plan for free (not counted in MRR), end access, suspend or restore, and "View as this person" for support (a one-hour session with a red banner; "Back to platform admin" returns you). `/admin/plans` edits each plan's price and limits.
+- **Workspace roles** (Team & settings, per workspace, so per client):
+  - Owner: everything, including billing, the plan and deleting the workspace.
+  - Admin: team, clients, stores and settings.
+  - Manager: works on the clients they're added to (uploads, syncs, rules, boards).
+  - Analyst: read-only, can export.
+  - Client (brand): the brand's own read-only login; sees that workspace's reports only, never Stores, Clients, Team, Billing or Automation.
+
+Every action and API route checks the role on the server. Client workspaces created by an admin are billed to the agency owner, and agency admins are added to each new client automatically.

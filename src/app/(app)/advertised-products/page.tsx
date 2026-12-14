@@ -1,3 +1,4 @@
+import { atLeast } from "@/lib/roles";
 import { tagAction } from "@/app/actions/workspace";
 import { MultiTrendChart, SalesSplitChart, TopBarsChart } from "@/components/Charts";
 import { fmtKind } from "@/lib/format";
@@ -51,7 +52,7 @@ export default async function AdvertisedProducts({ searchParams }: { searchParam
       )}
 
       <form action={tagAction} className="card">
-        <TagBar entityType="product" tags={tags.all} noun="products" />
+        <TagBar entityType="product" tags={tags.all} noun="products" readOnly={!atLeast(page.workspace.role, "member")} />
         <div className="table-wrap">
           <table>
             <thead>

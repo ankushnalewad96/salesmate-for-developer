@@ -1,6 +1,6 @@
 import { deleteReportAction, disconnectAction, saveCredentialsAction, saveStoreSettingsAction, syncNowAction, uploadReportAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
-import { requireContext } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
 import { REQUIRED_ENV } from "@/lib/connectors/registry";
 import { decryptJson } from "@/lib/crypto";
 import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
@@ -72,7 +72,7 @@ const REPORT_KINDS = {
 const SOURCE_LABEL = { none: "Not connected", sample: "Sample data (demo)", live: "Connected", env: "Connected (server environment)" } as const;
 
 export default async function Stores() {
-  const { db, workspace } = await requireContext();
+  const { db, workspace } = await requireStaff();
   const stores = await listStores(db, workspace.id);
   const files = await Promise.all(stores.map((s) => listReportFiles(db, s.id)));
 

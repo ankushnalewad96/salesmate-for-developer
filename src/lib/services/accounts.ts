@@ -4,6 +4,7 @@ import type { DB } from "../db";
 import { sampleBrandAnalytics } from "../connectors/sample-data";
 import { invites, memberships, reportFiles, sessions, stores, users, workspaces } from "../db/schema";
 import { MARKETPLACES } from "../types";
+import type { AssignableRole } from "../roles";
 import { seedDefaultRules } from "./rules";
 
 export const SESSION_DAYS = 30;
@@ -52,8 +53,20 @@ export async function signUp(db: DB, input: { email: string; password: string; n
     .insert(users)
     .values({ email, name: input.name?.trim() ?? "", passwordHash: await hashPassword(input.password) })
     .returning();
+  // People invited to a team (a manager, analyst or a brand's client login) join those workspaces
+  // instead of getting an empty workspace of their own.
+  const joined = await acceptInvites(db, user.id, email);
+  if (joined) {
+    const [first] = await db
+      .select({ ws: workspaces })
+      .from(memberships)
+      .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+      .where(eq(memberships.userId, user.id))
+      .orderBy(workspaces.createdAt)
+      .limit(1);
+    if (first) return { user, workspace: first.ws };
+  }
   const ws = await createWorkspace(db, user.id, input.workspaceName?.trim() || "My store");
-  await acceptInvites(db, user.id, email);
   return { user, workspace: ws };
 }
 
@@ -77,17 +90,17 @@ export async function signIn(db: DB, emailRaw: string, password: string) {
   return user;
 }
 
-export async function createSession(db: DB, userId: string): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(db: DB, userId: string, opts: { impersonatorId?: string; hours?: number } = {}): Promise<{ token: string; expiresAt: Date }> {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt });
+  const expiresAt = new Date(Date.now() + (opts.hours ? opts.hours * 3_600_000 : SESSION_DAYS * 86_400_000));
+  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt, impersonatorId: opts.impersonatorId ?? null });
   return { token, expiresAt };
 }
 
 export async function userForSession(db: DB, token: string | undefined) {
   if (!token) return null;
   const rows = await db
-    .select({ id: users.id, email: users.email, name: users.name })
+    .select({ id: users.id, email: users.email, name: users.name, impersonatorId: sessions.impersonatorId })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())));
@@ -117,11 +130,10 @@ export async function requireMembership(db: DB, userId: string, workspaceId: str
   return m;
 }
 
-export type Role = "owner" | "admin" | "member" | "viewer";
-export const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+export { ROLE_RANK, type Role } from "../roles";
 
 /** Adds an existing user to the workspace, or records an invite that is accepted when they sign up. */
-export async function addMember(db: DB, workspaceId: string, emailRaw: string, role: Exclude<Role, "owner"> = "member", invitedBy?: string): Promise<"added" | "invited"> {
+export async function addMember(db: DB, workspaceId: string, emailRaw: string, role: AssignableRole = "member", invitedBy?: string): Promise<"added" | "invited"> {
   const email = normaliseEmail(emailRaw);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AuthError("Enter a valid email address");
   const [user] = await db.select().from(users).where(eq(users.email, email));
@@ -145,7 +157,7 @@ export async function acceptInvites(db: DB, userId: string, email: string) {
   return pending.length;
 }
 
-export async function setMemberRole(db: DB, workspaceId: string, userId: string, role: Exclude<Role, "owner">) {
+export async function setMemberRole(db: DB, workspaceId: string, userId: string, role: AssignableRole) {
   const m = await requireMembership(db, userId, workspaceId);
   if (m.role === "owner") throw new AuthError("The owner's role can't be changed");
   await db.update(memberships).set({ role }).where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
@@ -223,4 +235,38 @@ async function seedSampleBrandAnalytics(db: DB, workspaceId: string) {
     );
   }
   await db.insert(reportFiles).values(rows);
+}
+
+/** Workspaces billed to this owner: the agency's own workspace plus its clients. */
+export async function ownedWorkspaceIds(db: DB, ownerId: string): Promise<string[]> {
+  return (await db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.ownerId, ownerId))).map((w) => w.id);
+}
+
+/**
+ * A new client workspace under the same billing owner as `fromWorkspaceId`. The owner
+ * owns it; the person creating it (if not the owner) and every agency-wide admin get admin.
+ */
+export async function createClientWorkspace(db: DB, actorId: string, fromWorkspaceId: string, name: string) {
+  const [from] = await db.select({ ownerId: workspaces.ownerId }).from(workspaces).where(eq(workspaces.id, fromWorkspaceId));
+  const ownerId = from?.ownerId ?? actorId;
+  const ws = await createWorkspace(db, ownerId, name);
+  const agencyIds = await ownedWorkspaceIds(db, ownerId);
+  const admins = await db
+    .selectDistinct({ userId: memberships.userId })
+    .from(memberships)
+    .where(and(inArray(memberships.workspaceId, agencyIds), eq(memberships.role, "admin")));
+  const ids = new Set(admins.map((a) => a.userId));
+  if (actorId !== ownerId) ids.add(actorId);
+  ids.delete(ownerId);
+  if (ids.size) await db.insert(memberships).values([...ids].map((userId) => ({ workspaceId: ws.id, userId, role: "admin" as const }))).onConflictDoNothing();
+  return ws;
+}
+
+/** Deletes a workspace and all its data. Only its owner may, and never their last workspace. */
+export async function deleteWorkspace(db: DB, userId: string, workspaceId: string) {
+  const m = await requireMembership(db, userId, workspaceId);
+  if (m.role !== "owner") throw new AuthError("Only the workspace owner can delete it");
+  const mine = await db.select({ id: memberships.workspaceId }).from(memberships).where(eq(memberships.userId, userId));
+  if (mine.length <= 1) throw new AuthError("This is your only workspace, so it can't be deleted");
+  await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
 }

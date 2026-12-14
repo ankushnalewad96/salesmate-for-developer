@@ -46,9 +46,11 @@ export interface Entitlements {
   currentPeriodEnd: Date | null;
   daysLeft: number | null;
   subscription: Subscription | null;
+  /** Set when a platform admin suspended the account: the reason (may be empty). Everything is locked. */
+  suspended: string | null;
 }
 
-function evaluate(sub: Subscription, now = Date.now()): Omit<Entitlements, "enabled" | "subscription"> {
+function evaluate(sub: Subscription, now = Date.now()): Omit<Entitlements, "enabled" | "subscription" | "suspended"> {
   const planId = sub.plan as PlanId | "trial";
   const plan = planId === "trial" ? TRIAL_PLAN : PLANS[planId];
   const end = sub.currentPeriodEnd?.getTime() ?? 0;
@@ -83,16 +85,69 @@ function evaluate(sub: Subscription, now = Date.now()): Omit<Entitlements, "enab
 
 const UNLIMITED: Plan = { ...PLANS.agency, workspaces: Infinity, stores: Infinity, seats: Infinity, aiQuestions: Infinity };
 
+/** The suspension reason when a platform admin suspended this billing owner, else null. */
+export async function suspensionOf(db: DB, ownerId: string | null): Promise<string | null> {
+  if (!ownerId) return null;
+  const [s] = await db.select({ at: subscriptions.suspendedAt, reason: subscriptions.suspendedReason }).from(subscriptions).where(eq(subscriptions.ownerId, ownerId));
+  return s?.at ? (s.reason ?? "") : null;
+}
+
 export async function entitlementsForOwner(db: DB, ownerId: string | null): Promise<Entitlements> {
+  await applyPlanOverrides(db);
   if (!billingEnabled() || !ownerId) {
-    return { enabled: false, plan: UNLIMITED, planId: "agency", status: "active", active: true, trialEndsAt: null, currentPeriodEnd: null, daysLeft: null, subscription: null };
+    const suspended = await suspensionOf(db, ownerId);
+    return { enabled: false, plan: UNLIMITED, planId: "agency", status: "active", active: suspended == null, trialEndsAt: null, currentPeriodEnd: null, daysLeft: null, subscription: null, suspended };
   }
   const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, ownerId));
   if (u?.email.endsWith("@guest.invalid")) {
-    return { enabled: true, plan: TRIAL_PLAN, planId: "trial", status: "trialing", active: true, trialEndsAt: null, currentPeriodEnd: null, daysLeft: null, subscription: null };
+    return { enabled: true, plan: TRIAL_PLAN, planId: "trial", status: "trialing", active: true, trialEndsAt: null, currentPeriodEnd: null, daysLeft: null, subscription: null, suspended: null };
   }
   const sub = await ensureSubscription(db, ownerId);
-  return { enabled: true, subscription: sub, ...evaluate(sub) };
+  const suspended = sub.suspendedAt ? (sub.suspendedReason ?? "") : null;
+  const ev = evaluate(sub);
+  return { enabled: true, subscription: sub, ...ev, active: ev.active && suspended == null, suspended };
+}
+
+// ---------- plan overrides (set by platform admins) ----------
+
+export type PlanOverride = Partial<Pick<Plan, "priceInr" | "aiQuestions" | "workspaces" | "stores" | "seats">>;
+export const PLAN_OVERRIDE_FIELDS = ["priceInr", "aiQuestions", "workspaces", "stores", "seats"] as const;
+const PLAN_DEFAULTS: Record<PlanId, Plan> = structuredClone(PLANS);
+const OVERRIDES_KEY = "plan_overrides";
+let overridesLoadedAt = 0;
+
+/**
+ * Applies admin-edited prices and limits to the PLANS table in this server process.
+ * Cached for 30 seconds, so an edit reaches every server copy within that time.
+ */
+export async function applyPlanOverrides(db: DB, force = false) {
+  if (!force && Date.now() - overridesLoadedAt < 30_000) return;
+  overridesLoadedAt = Date.now();
+  const [row] = await db.select().from(appConfig).where(eq(appConfig.key, OVERRIDES_KEY));
+  let o: Partial<Record<PlanId, PlanOverride>> = {};
+  try {
+    o = row ? JSON.parse(row.value) : {};
+  } catch {
+    o = {};
+  }
+  for (const id of Object.keys(PLANS) as PlanId[]) Object.assign(PLANS[id], PLAN_DEFAULTS[id], o[id] ?? {});
+}
+
+export async function getPlanOverrides(db: DB): Promise<Partial<Record<PlanId, PlanOverride>>> {
+  const [row] = await db.select().from(appConfig).where(eq(appConfig.key, OVERRIDES_KEY));
+  try {
+    return row ? JSON.parse(row.value) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const planDefaults = (id: PlanId) => PLAN_DEFAULTS[id];
+
+export async function setPlanOverrides(db: DB, value: Partial<Record<PlanId, PlanOverride>>) {
+  const json = JSON.stringify(value);
+  await db.insert(appConfig).values({ key: OVERRIDES_KEY, value: json }).onConflictDoUpdate({ target: appConfig.key, set: { value: json, updatedAt: new Date() } });
+  await applyPlanOverrides(db, true);
 }
 
 export async function entitlementsForWorkspace(db: DB, workspaceId: string) {
@@ -238,3 +293,14 @@ export async function cancelSubscription(db: DB, ownerId: string, fetchImpl?: ty
     .where(eq(subscriptions.ownerId, ownerId));
 }
 
+
+/** For public pages (landing, pricing): applies admin price edits when a database is configured, and never fails the page. */
+export async function applyPlanOverridesForPublicPage() {
+  if (!process.env.DATABASE_URL) return;
+  try {
+    const { getDb } = await import("../db");
+    await applyPlanOverrides(await getDb());
+  } catch (e) {
+    console.error("plan overrides", e);
+  }
+}

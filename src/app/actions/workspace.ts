@@ -2,10 +2,12 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { requireContext, requireRole, roleError } from "@/lib/auth/session";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { requireContext, requireRole, roleError, WORKSPACE_COOKIE } from "@/lib/auth/session";
 import { workspaces } from "@/lib/db/schema";
-import { addMember, cancelInvite, removeMember, setMemberRole } from "@/lib/services/accounts";
-import { assertWithinLimit } from "@/lib/services/billing";
+import { addMember, cancelInvite, deleteWorkspace, ownedWorkspaceIds, removeMember, setMemberRole, workspacesFor } from "@/lib/services/accounts";
+import { assertWithinLimit, ownerOf } from "@/lib/services/billing";
 import { applyRule } from "@/lib/services/automation";
 import { saveProductCosts } from "@/lib/services/dataset";
 import { updateRule } from "@/lib/services/rules";
@@ -17,6 +19,7 @@ import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
 import { reportText } from "@/lib/connectors/xlsx";
 import { addDays, today } from "@/lib/dates";
 import { demoOnly } from "@/lib/setup";
+import { atLeast, isAssignableRole } from "@/lib/roles";
 
 /** Without a database each server instance has its own memory, so a seller's own data would vanish. */
 const DEMO_ONLY = "This site is running in demo mode because no database is connected, so your own reports and marketplace keys can't be saved yet. The site owner needs to connect a database (see /setup).";
@@ -36,7 +39,7 @@ async function guard<T>(fn: () => Promise<T>, ok: string | (() => string), paths
 export async function saveCredentialsAction(_: ActionState, form: FormData): Promise<ActionState> {
   if (demoOnly()) return { error: DEMO_ONLY };
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "admin");
+  const denied = roleError(workspace, "admin");
   if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   return guard(async () => {
@@ -60,7 +63,7 @@ const uploadRange = () => ({ from: addDays(today(), -365), to: today() });
 
 export async function syncNowAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "member");
+  const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   return guard(async () => {
@@ -73,7 +76,7 @@ export async function syncNowAction(_: ActionState, form: FormData): Promise<Act
 export async function uploadReportAction(_: ActionState, form: FormData): Promise<ActionState> {
   if (demoOnly()) return { error: DEMO_ONLY };
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "member");
+  const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   const kind = String(form.get("kind") || "auto");
@@ -113,7 +116,7 @@ export async function deleteReportAction(form: FormData) {
 
 export async function saveStoreSettingsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "admin");
+  const denied = roleError(workspace, "admin");
   if (denied) return { error: denied };
   const settings: Record<string, number> = {};
   for (const k of ["commissionPct", "fulfilmentFee"]) {
@@ -125,7 +128,7 @@ export async function saveStoreSettingsAction(_: ActionState, form: FormData): P
 
 export async function saveCostsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "member");
+  const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   const entries: { marketplace: MarketplaceId; sku: string; cogs: number }[] = [];
   for (const [k, v] of form.entries()) {
@@ -139,7 +142,7 @@ export async function saveCostsAction(_: ActionState, form: FormData): Promise<A
 
 export async function updateRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "member");
+  const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   const params: Record<string, number> = {};
   for (const [k, v] of form.entries()) if (k.startsWith("param.")) params[k.slice(6)] = Number(v);
@@ -160,7 +163,7 @@ export async function updateRuleAction(_: ActionState, form: FormData): Promise<
 
 export async function applyRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "member");
+  const denied = roleError(workspace, "member");
   if (denied) return { error: denied };
   let n = 0;
   const r = await guard(async () => {
@@ -172,7 +175,7 @@ export async function applyRuleAction(_: ActionState, form: FormData): Promise<A
 
 export async function renameWorkspaceAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "admin");
+  const denied = roleError(workspace, "admin");
   if (denied) return { error: denied };
   const name = String(form.get("name") ?? "").trim();
   return guard(async () => {
@@ -183,26 +186,39 @@ export async function renameWorkspaceAction(_: ActionState, form: FormData): Pro
 
 export async function addMemberAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, user, workspace } = await requireContext();
-  const denied = roleError(workspace.role, "admin");
+  const denied = roleError(workspace, "admin");
   if (denied) return { error: denied };
   const role = String(form.get("role") ?? "member");
   let result: "added" | "invited" = "added";
+  let others = 0;
   return guard(
     async () => {
-      if (!["admin", "member", "viewer"].includes(role)) throw new Error("Pick a role");
+      if (!isAssignableRole(role)) throw new Error("Pick a role");
       await assertWithinLimit(db, { workspaceId: workspace.id }, "seats");
-      result = await addMember(db, workspace.id, String(form.get("email") ?? ""), role as "admin" | "member" | "viewer", user.id);
+      const email = String(form.get("email") ?? "");
+      result = await addMember(db, workspace.id, email, role, user.id);
+      // "All clients": the same role in every other workspace of this agency that the actor administers.
+      if (form.get("allClients") === "on" && role !== "client") {
+        const owner = await ownerOf(db, workspace.id);
+        const mine = await workspacesFor(db, user.id);
+        const ids = owner ? await ownedWorkspaceIds(db, owner) : [];
+        for (const w of mine) {
+          if (w.id === workspace.id || !ids.includes(w.id) || !atLeast(w.role, "admin")) continue;
+          await addMember(db, w.id, email, role, user.id).catch(() => undefined);
+          others++;
+        }
+      }
     },
-    () => (result === "added" ? "Added to the workspace" : "Invited. They'll get access as soon as they sign up with that email."),
+    () => (result === "added" ? "Added to the workspace" : "Invited. They'll get access as soon as they sign up with that email.") + (others ? ` Also added to ${others} other client${others === 1 ? "" : "s"}.` : ""),
     ["/settings"],
   );
 }
 
 export async function setMemberRoleAction(form: FormData) {
   const { db, workspace } = await requireRole("admin");
-  const role = String(form.get("role"));
-  if (!["admin", "member", "viewer"].includes(role)) return;
-  await setMemberRole(db, workspace.id, String(form.get("userId")), role as "admin" | "member" | "viewer");
+  const role = form.get("role");
+  if (!isAssignableRole(role)) return;
+  await setMemberRole(db, workspace.id, String(form.get("userId")), role);
   revalidatePath("/settings");
 }
 
@@ -237,4 +253,19 @@ export async function tagAction(form: FormData) {
   if (form.get("op") === "remove") await removeTag(db, workspace.id, type, keys, tag);
   else await addTag(db, workspace.id, type, keys, tag);
   revalidatePath("/", "layout");
+}
+
+/** Owner only: deletes the current workspace and everything in it, then opens another one. */
+export async function deleteWorkspaceAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const { db, user, workspace } = await requireContext();
+  const denied = roleError(workspace, "owner");
+  if (denied) return { error: denied };
+  if (String(form.get("confirm") ?? "").trim() !== workspace.name) return { error: `Type the workspace name (${workspace.name}) to confirm` };
+  try {
+    await deleteWorkspace(db, user.id, workspace.id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  (await cookies()).delete(WORKSPACE_COOKIE);
+  redirect("/clients");
 }

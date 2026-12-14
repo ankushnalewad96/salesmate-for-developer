@@ -20,6 +20,8 @@ export const sessions = pgTable(
     id: text("id").primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set when a platform super admin opened this session to view the app as the user (support) */
+    impersonatorId: uuid("impersonator_id").references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
@@ -39,8 +41,12 @@ export const memberships = pgTable(
   {
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    /** owner/admin manage stores, team and settings; member can upload, sync and apply rules; viewer is read-only */
-    role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull().default("member"),
+    /**
+     * owner: billing and deleting the workspace, plus everything admin can do.
+     * admin: team, clients, stores and settings. member ("Manager"): uploads, syncs, rules, boards.
+     * viewer ("Analyst"): read-only. client: the brand's own read-only login (reports only).
+     */
+    role: text("role", { enum: ["owner", "admin", "member", "viewer", "client"] }).notNull().default("member"),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index("memberships_user_idx").on(t.userId)],
@@ -257,6 +263,9 @@ export const subscriptions = pgTable("subscriptions", {
   pendingPlan: text("pending_plan"),
   provider: text("provider"),
   providerSubscriptionId: text("provider_subscription_id").unique(),
+  /** Set by a platform super admin: the account and all its workspaces are locked */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
 });
@@ -268,7 +277,7 @@ export const invites = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
-    role: text("role", { enum: ["admin", "member", "viewer"] }).notNull().default("member"),
+    role: text("role", { enum: ["admin", "member", "viewer", "client"] }).notNull().default("member"),
     invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

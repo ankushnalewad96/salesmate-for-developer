@@ -19,6 +19,7 @@ export function PricingTable({ action, current }: { action: (plan: PlanId) => Re
             <li>{p.workspaces === 1 ? "1 brand" : `Up to ${p.workspaces} ${p.id === "agency" ? "client accounts" : "brands"}`}</li>
             <li>{p.stores} connected marketplace accounts</li>
             <li>{p.seats} team members</li>
+            <li>AI assistant: {p.aiQuestions.toLocaleString("en-IN")} questions a month</li>
             {p.highlights.map((h) => (
               <li key={h}>{h}</li>
             ))}

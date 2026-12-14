@@ -33,7 +33,7 @@ export const PLANS: Record<PlanId, Plan> = {
     seats: 2,
     aiQuestions: 100,
     features: { autoRules: false, export: true, multiWorkspace: false },
-    highlights: ["Sales, ads and profit dashboards", "AI assistant: 100 questions a month", "Campaign and search-term reports", "Rule suggestions you apply in one click", "Stock and ACoS alerts"],
+    highlights: ["Sales, ads and profit dashboards", "Campaign and search-term reports", "Rule suggestions you apply in one click", "Stock and ACoS alerts"],
   },
   growth: {
     id: "growth",
@@ -45,7 +45,7 @@ export const PLANS: Record<PlanId, Plan> = {
     seats: 5,
     aiQuestions: 500,
     features: { autoRules: true, export: true, multiWorkspace: true },
-    highlights: ["Everything in Starter", "AI assistant: 500 questions a month", "Automatic bid, budget and negative-keyword rules", "Team roles: admin, member, viewer"],
+    highlights: ["Everything in Starter", "Automatic bid, budget and negative-keyword rules", "Team roles: owner, admin, manager, analyst"],
   },
   agency: {
     id: "agency",
@@ -57,7 +57,7 @@ export const PLANS: Record<PlanId, Plan> = {
     seats: 25,
     aiQuestions: 2000,
     features: { autoRules: true, export: true, multiWorkspace: true },
-    highlights: ["Everything in Growth", "AI assistant: 2,000 questions a month", "Client overview across all accounts", "Priority support"],
+    highlights: ["Everything in Growth", "Client overview across all accounts", "Read-only client logins for your brands", "Priority support"],
   },
 };
 

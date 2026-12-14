@@ -12,3 +12,23 @@ export const x2 = (n: number | null) => (n == null ? "n/a" : `${n.toFixed(2)}x`)
 export const signedPct = (n: number | null) => (n == null ? "" : `${n >= 0 ? "+" : "−"}${Math.abs(n * 100).toFixed(1)}%`);
 
 export const MARKETPLACE_LABEL = { amazon: "Amazon", flipkart: "Flipkart", meesho: "Meesho" } as const;
+
+export type ValueKind = "money" | "money2" | "pct" | "x" | "count";
+const inrShortK = (n: number) => (Math.abs(n) >= 1e5 ? `₹${(n / 1e5).toFixed(1)}L` : Math.abs(n) >= 1e3 ? `₹${(n / 1e3).toFixed(0)}k` : `₹${Math.round(n)}`);
+
+/** Formats a metric value by kind; usable from server and client components. */
+export const fmtKind = (v: number | null | undefined, kind: ValueKind, short = false): string => {
+  if (v == null || Number.isNaN(v)) return "n/a";
+  switch (kind) {
+    case "money":
+      return short ? inrShortK(v) : `₹${Math.round(v).toLocaleString("en-IN")}`;
+    case "money2":
+      return `₹${v.toFixed(2)}`;
+    case "pct":
+      return `${(v * 100).toFixed(1)}%`;
+    case "x":
+      return `${v.toFixed(2)}x`;
+    default:
+      return short && v >= 1000 ? `${(v / 1000).toFixed(v >= 1e4 ? 0 : 1)}k` : Math.round(v).toLocaleString("en-IN");
+  }
+};

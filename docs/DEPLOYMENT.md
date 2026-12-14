@@ -43,3 +43,25 @@ This starts Postgres 17, the app on port 3000, and a small scheduler container t
 ## Changing the schema
 
 Edit `src/lib/db/schema.ts`, then `npm run db:generate` and commit the new file in `drizzle/`. It is applied on the next deploy.
+
+## Paid plans (Razorpay)
+
+Billing is off until Razorpay keys are set. Without them every account is unlimited, which suits a self-hosted install.
+
+1. In Razorpay, finish KYC, then go to **Account & Settings → API Keys** and generate a key. Test mode keys work for trying it out.
+2. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in Vercel → Settings → Environment Variables.
+3. In Razorpay, go to **Webhooks → Add new webhook**. Use the URL `https://<your-domain>/api/billing/razorpay`, select every `subscription.*` event, and pick a secret. Set the same secret as `RAZORPAY_WEBHOOK_SECRET`.
+4. Redeploy.
+
+How it works:
+- New accounts get a 14-day trial of Growth.
+- Choosing a plan opens Razorpay's hosted page, where the customer can pay with UPI AutoPay, a card or net banking. During a trial, the first charge is scheduled for the day the trial ends.
+- Plans are created in Razorpay automatically on the first checkout. Prices are set in `src/lib/billing/plans.ts`.
+- If a payment fails, the account keeps access for 3 days. After that the app shows the Billing page, and data is kept.
+
+## AI assistant (Anthropic)
+
+1. Create an API key at console.anthropic.com → API Keys.
+2. Set `ANTHROPIC_API_KEY` in the environment (on Vercel: Settings → Environment Variables) and redeploy.
+
+The assistant uses `claude-opus-5-5` by default; set `AI_MODEL` to change it. Each question sends a compact JSON snapshot of the workspace's data for the selected period (KPIs, the top 25 campaigns, top search terms, top 30 products, stock risks and the latest SQP week). The question and answer are stored in `ai_messages`, which also counts each plan's monthly allowance: Starter 100, Growth 500, Agency 2,000. Demo visitors get 5 questions. If the model declines a request, it is retried server-side on Anthropic's recommended fallback model (`fallbacks: "default"`).

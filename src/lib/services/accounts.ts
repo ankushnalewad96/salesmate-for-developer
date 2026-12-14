@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, like, lt } from "drizzle-orm";
 import { hashPassword, randomToken, sha256, verifyPassword } from "../crypto";
 import type { DB } from "../db";
-import { memberships, sessions, stores, users, workspaces } from "../db/schema";
+import { invites, memberships, sessions, stores, users, workspaces } from "../db/schema";
 import { MARKETPLACES } from "../types";
 import { seedDefaultRules } from "./rules";
 
@@ -20,7 +20,7 @@ const STORE_NAMES = { amazon: "Amazon.in", flipkart: "Flipkart", meesho: "Meesho
  * empty) and the default rules. Demo workspaces get sample data instead.
  */
 export async function createWorkspace(db: DB, userId: string, name: string, opts: { demo?: boolean } = {}) {
-  const [ws] = await db.insert(workspaces).values({ name }).returning();
+  const [ws] = await db.insert(workspaces).values({ name, ownerId: userId }).returning();
   await db.insert(memberships).values({ workspaceId: ws.id, userId, role: "owner" });
   const singleTenant = process.env.SINGLE_TENANT === "true";
   await db.insert(stores).values(
@@ -51,6 +51,7 @@ export async function signUp(db: DB, input: { email: string; password: string; n
     .values({ email, name: input.name?.trim() ?? "", passwordHash: await hashPassword(input.password) })
     .returning();
   const ws = await createWorkspace(db, user.id, input.workspaceName?.trim() || "My store");
+  await acceptInvites(db, user.id, email);
   return { user, workspace: ws };
 }
 
@@ -70,6 +71,7 @@ export async function signIn(db: DB, emailRaw: string, password: string) {
     throw new AuthError("Wrong email or password");
   }
   failures.delete(email);
+  await acceptInvites(db, user.id, email);
   return user;
 }
 
@@ -113,10 +115,48 @@ export async function requireMembership(db: DB, userId: string, workspaceId: str
   return m;
 }
 
-export async function addMember(db: DB, workspaceId: string, emailRaw: string) {
-  const [user] = await db.select().from(users).where(eq(users.email, normaliseEmail(emailRaw)));
-  if (!user) throw new AuthError("No account with that email. Ask them to sign up first.");
-  await db.insert(memberships).values({ workspaceId, userId: user.id, role: "member" }).onConflictDoNothing();
+export type Role = "owner" | "admin" | "member" | "viewer";
+export const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+
+/** Adds an existing user to the workspace, or records an invite that is accepted when they sign up. */
+export async function addMember(db: DB, workspaceId: string, emailRaw: string, role: Exclude<Role, "owner"> = "member", invitedBy?: string): Promise<"added" | "invited"> {
+  const email = normaliseEmail(emailRaw);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AuthError("Enter a valid email address");
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  if (user) {
+    const [existing] = await db.select().from(memberships).where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, user.id)));
+    if (existing) throw new AuthError("They're already a member of this workspace");
+    await db.insert(memberships).values({ workspaceId, userId: user.id, role });
+    return "added";
+  }
+  await db.insert(invites).values({ workspaceId, email, role, invitedBy }).onConflictDoUpdate({ target: [invites.workspaceId, invites.email], set: { role } });
+  return "invited";
+}
+
+/** Turns pending invites for this email into memberships. */
+export async function acceptInvites(db: DB, userId: string, email: string) {
+  const pending = await db.select().from(invites).where(eq(invites.email, normaliseEmail(email)));
+  for (const inv of pending) {
+    await db.insert(memberships).values({ workspaceId: inv.workspaceId, userId, role: inv.role }).onConflictDoNothing();
+    await db.delete(invites).where(eq(invites.id, inv.id));
+  }
+  return pending.length;
+}
+
+export async function setMemberRole(db: DB, workspaceId: string, userId: string, role: Exclude<Role, "owner">) {
+  const m = await requireMembership(db, userId, workspaceId);
+  if (m.role === "owner") throw new AuthError("The owner's role can't be changed");
+  await db.update(memberships).set({ role }).where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+}
+
+export async function removeMember(db: DB, workspaceId: string, userId: string) {
+  const m = await requireMembership(db, userId, workspaceId);
+  if (m.role === "owner") throw new AuthError("The owner can't be removed");
+  await db.delete(memberships).where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+}
+
+export async function cancelInvite(db: DB, workspaceId: string, inviteId: string) {
+  await db.delete(invites).where(and(eq(invites.workspaceId, workspaceId), eq(invites.id, inviteId)));
 }
 
 export const GUEST_DOMAIN = "guest.invalid";

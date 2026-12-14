@@ -1,22 +1,24 @@
-import { Suspense } from "react";
+import Link from "next/link";
 import { saveCostsAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
-import { FilterBar } from "@/components/FilterBar";
+import { ReportHeader } from "@/components/ReportParts";
 import { productRows, unitCosts } from "@/lib/kpi";
 import { inr, MARKETPLACE_LABEL, num, pct } from "@/lib/format";
 import { loadPage, type SearchParams } from "@/lib/page-data";
 
 export default async function Products({ searchParams }: { searchParams: SearchParams }) {
-  const { filters, current, rangeLabel } = await loadPage(searchParams);
-  const rows = productRows(current).sort((a, b) => b.kpis.revenue - a.kpis.revenue);
+  const sp = await searchParams;
+  const page = await loadPage(Promise.resolve(sp));
+  const { filters, current } = page;
+  const q = filters.q.toLowerCase();
+  const rows = productRows(current)
+    .filter(({ product: p }) => !q || [p.title, p.sku, p.listingId].some((f) => f.toLowerCase().includes(q)))
+    .sort((a, b) => b.kpis.revenue - a.kpis.revenue);
 
   return (
     <>
-      <h1>Products & profit</h1>
-      <p className="sub">Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend, plus stock cover at the current sales rate.</p>
-      <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
-      </Suspense>
+      <ReportHeader page={page} sp={sp} title="Products & profit" searchPlaceholder="Filter by product, SKU or ASIN"
+        sub="Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend." />
 
       <div className="card">
         <h2>Profitability</h2>
@@ -51,38 +53,9 @@ export default async function Products({ searchParams }: { searchParams: SearchP
         </ActionForm>
       </div>
 
-      <div className="card">
-        <h2>Inventory</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Product</th><th className="left">Marketplace</th><th>On hand</th><th>Inbound</th><th>Units/day</th><th>Days of cover</th><th className="left">Status</th><th>Buy Box</th><th>Best seller rank</th></tr>
-            </thead>
-            <tbody>
-              {rows
-                .slice()
-                .sort((a, b) => (a.daysOfCover ?? Infinity) - (b.daysOfCover ?? Infinity))
-                .map(({ product: p, avgDailyUnits, daysOfCover }) => {
-                  const status = daysOfCover == null ? null : daysOfCover < 7 ? "critical" : daysOfCover < 14 ? "serious" : daysOfCover < 30 ? "warning" : "good";
-                  const label = { critical: "Stock-out risk", serious: "Reorder now", warning: "Reorder soon", good: "Healthy" } as const;
-                  return (
-                    <tr key={`${p.marketplace}:${p.sku}`}>
-                      <td className="wrap">{p.title}<div className="muted">{p.sku}</div></td>
-                      <td className="left">{MARKETPLACE_LABEL[p.marketplace]}</td>
-                      <td>{num(p.stock)}</td>
-                      <td>{num(p.inboundStock)}</td>
-                      <td>{avgDailyUnits.toFixed(1)}</td>
-                      <td>{daysOfCover == null ? "n/a" : daysOfCover.toFixed(0)}</td>
-                      <td className="left">{status && <span className={`status ${status}`}>{label[status]}</span>}</td>
-                      <td>{p.buyBoxPct == null ? <span className="muted">n/a</span> : pct(p.buyBoxPct, 0)}</td>
-                      <td>{p.rank == null ? "n/a" : `#${num(p.rank)}`}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <p className="muted">
+        Stock levels, days of cover and reorder quantities are on the <Link href="/inventory">Inventory planner</Link>. Sales, traffic and conversion per product are in the <Link href="/product-explorer">Product explorer</Link>.
+      </p>
     </>
   );
 }

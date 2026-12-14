@@ -1,6 +1,7 @@
 import "server-only";
 import { requireContext } from "./auth/session";
-import { parseISODate, previousPeriod } from "./dates";
+import { parseISODate } from "./dates";
+import { applyTagFilter, tagsFor } from "./services/tags";
 import { parseFilters } from "./filters";
 import { loadWorkspaceDataset } from "./services/dataset";
 
@@ -14,7 +15,18 @@ export async function loadPage(searchParams: SearchParams, opts: { previous?: bo
   const filters = parseFilters(await searchParams);
   const [current, previous] = await Promise.all([
     loadWorkspaceDataset(ctx.db, ctx.workspace.id, filters.range, filters.marketplaces),
-    opts.previous ? loadWorkspaceDataset(ctx.db, ctx.workspace.id, previousPeriod(filters.range), filters.marketplaces) : Promise.resolve(null),
+    opts.previous ? loadWorkspaceDataset(ctx.db, ctx.workspace.id, filters.compare, filters.marketplaces) : Promise.resolve(null),
   ]);
-  return { ...ctx, filters, current, previous, rangeLabel: `${fmt(filters.range.from)} – ${fmt(filters.range.to)}` };
+  const tags = await tagsFor(ctx.db, ctx.workspace.id);
+  const cur = applyTagFilter(current, tags, filters.tag);
+  const prev = previous ? applyTagFilter(previous, tags, filters.tag) : null;
+  return {
+    ...ctx,
+    filters,
+    current: cur,
+    previous: prev,
+    tags,
+    rangeLabel: `${fmt(filters.range.from)} – ${fmt(filters.range.to)}`,
+    compareLabel: `${fmt(filters.compare.from)} – ${fmt(filters.compare.to)}`,
+  };
 }

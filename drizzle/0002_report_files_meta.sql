@@ -1,0 +1,1 @@
+ALTER TABLE "report_files" ADD COLUMN "meta" jsonb DEFAULT '{}'::jsonb NOT NULL;

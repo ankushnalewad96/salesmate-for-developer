@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Seller Analytics",
+  title: BRAND,
   description: "Sales, advertising and profit analytics for Amazon, Flipkart and Meesho sellers",
 };
 

@@ -1,3 +1,4 @@
+import { hasFeature } from "./billing";
 import { and, eq } from "drizzle-orm";
 import { lastNDays } from "../dates";
 import type { DB } from "../db";
@@ -50,6 +51,8 @@ async function mirrorApplied(db: DB, storeId: string, entries: ActionLogEntry[])
 }
 
 export async function runAutoRules(db: DB, workspaceId: string) {
+  // Automatic rules are a paid feature; on other plans rules are applied by hand.
+  if (!(await hasFeature(db, workspaceId, "autoRules"))) return 0;
   const rules = (await listRules(db, workspaceId)).filter((r) => r.enabled && r.autoApply);
   let applied = 0;
   for (const r of rules) applied += (await applyRule(db, workspaceId, r.id, { trigger: "scheduled" })).length;

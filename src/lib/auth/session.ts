@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "../db";
-import { userForSession, workspacesFor } from "../services/accounts";
+import { ROLE_RANK, userForSession, workspacesFor, type Role } from "../services/accounts";
 
 export const SESSION_COOKIE = "sa_session";
 export const WORKSPACE_COOKIE = "sa_workspace";
@@ -47,4 +47,17 @@ export async function apiContext() {
   const wanted = (await cookies()).get(WORKSPACE_COOKIE)?.value;
   const workspace = list.find((w) => w.id === wanted) ?? list[0];
   return workspace ? { db, user, workspace } : null;
+}
+
+/** Message when the role is below `min`, else null. */
+export function roleError(role: string, min: Role): string | null {
+  return (ROLE_RANK[role as Role] ?? 0) >= ROLE_RANK[min] ? null : `Your role (${role}) can't do this. Ask a workspace ${min === "member" ? "member or admin" : "admin"}.`;
+}
+
+/** requireContext plus a role check; throws (shown as an error) when the role is too low. */
+export async function requireRole(min: Role) {
+  const ctx = await requireContext();
+  const err = roleError(ctx.workspace.role, min);
+  if (err) throw new Error(err);
+  return ctx;
 }

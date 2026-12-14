@@ -16,8 +16,10 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@electric-sql/pglite": "^0.6.3",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.4",
     "next": "^16.5.1",
     "postgres": "^4.3.0",
     "react": "^19.3.1",

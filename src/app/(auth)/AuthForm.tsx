@@ -4,13 +4,19 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { demoAction, type FormState } from "@/app/actions/auth";
 
-export function AuthForm({ mode, action, next }: { mode: "login" | "signup"; action: (s: FormState, f: FormData) => Promise<FormState>; next?: string }) {
+export function AuthForm({ mode, action, next, setupNeeded, demoOnly }: { mode: "login" | "signup"; action: (s: FormState, f: FormData) => Promise<FormState>; next?: string; setupNeeded?: boolean; demoOnly?: boolean }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
     <div className="auth-wrap">
     <form action={formAction} className="auth-card">
       <h1>{mode === "login" ? "Sign in" : "Create your account"}</h1>
       <p className="sub">Seller analytics for Amazon, Flipkart and Meesho</p>
+      {setupNeeded && (
+        <div className="banner" role="status">
+          {demoOnly ? "Sign-up is off until a database is connected. You can try the demo below. " : "Some site settings are missing. "}
+          <Link href="/setup">Site setup</Link>
+        </div>
+      )}
       {state?.error && (
         <div className="banner error" role="alert">
           {state.error}

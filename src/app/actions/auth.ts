@@ -7,6 +7,9 @@ import { getDb } from "@/lib/db";
 import { AuthError, createGuest, createSession, createWorkspace, deleteSession, requireMembership, signIn, signUp } from "@/lib/services/accounts";
 import { lastNDays } from "@/lib/dates";
 import { syncWorkspace } from "@/lib/services/sync";
+import { demoOnly } from "@/lib/setup";
+
+const NO_DB = "Accounts aren't available yet because this site has no database connected. Use \"Try the demo\" below, or see /setup.";
 
 export type FormState = { error?: string } | undefined;
 
@@ -16,6 +19,7 @@ const safeNext = (v: FormDataEntryValue | null) => {
 };
 
 export async function signUpAction(_: FormState, form: FormData): Promise<FormState> {
+  if (demoOnly()) return { error: NO_DB };
   const db = await getDb();
   try {
     const { user, workspace } = await signUp(db, {
@@ -34,6 +38,7 @@ export async function signUpAction(_: FormState, form: FormData): Promise<FormSt
 }
 
 export async function signInAction(_: FormState, form: FormData): Promise<FormState> {
+  if (demoOnly()) return { error: NO_DB };
   const db = await getDb();
   try {
     const user = await signIn(db, String(form.get("email") ?? ""), String(form.get("password") ?? ""));

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { signOutAction, switchWorkspaceAction } from "@/app/actions/auth";
 import { requireContext } from "@/lib/auth/session";
 import { listStores } from "@/lib/services/stores";
+import { demoOnly } from "@/lib/setup";
 
 const NAV = [
   ["/", "Dashboard"],
@@ -49,6 +50,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main className="main">
+        {demoOnly() && (
+          <div className="banner">
+            Temporary demo: this site has no database yet, so the demo may reset at any time. <Link href="/setup">Site setup</Link>
+          </div>
+        )}
         {sample.length > 0 && (
           <div className="banner">
             Demo: showing sample data for {sample.join(", ")}. <Link href="/signup">Create an account</Link> to connect your own stores.

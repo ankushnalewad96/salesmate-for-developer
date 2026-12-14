@@ -9,7 +9,8 @@ const MIGRATIONS = path.join(process.cwd(), "drizzle");
 
 /**
  * Postgres when DATABASE_URL is set (production); otherwise an embedded PGlite
- * database in ./.data (local development with zero setup).
+ * database in ./.data (local development with zero setup), or in memory when
+ * hosted on Vercel without a database (demo only).
  */
 async function connect(): Promise<DB> {
   const url = process.env.DATABASE_URL;
@@ -28,13 +29,12 @@ async function connect(): Promise<DB> {
     }
     return db as unknown as DB;
   }
-  if (process.env.VERCEL) {
-    throw new Error("DATABASE_URL is not set. Add a Postgres database in Vercel (Storage → Neon) and redeploy.");
-  }
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
-  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite");
+  // On Vercel without DATABASE_URL (demo mode, see lib/setup.ts) the filesystem
+  // is read-only and short-lived, so keep the throwaway database in memory.
+  const dir = process.env.VERCEL ? "memory://" : (process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite"));
   if (dir !== "memory://") (await import("node:fs")).mkdirSync(dir, { recursive: true });
   const client = dir === "memory://" ? new PGlite() : new PGlite(dir);
   const db = drizzle(client, { schema });

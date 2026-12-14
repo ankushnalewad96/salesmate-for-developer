@@ -2,9 +2,10 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { requireContext } from "@/lib/auth/session";
+import { requireContext, requireRole, roleError } from "@/lib/auth/session";
 import { workspaces } from "@/lib/db/schema";
-import { addMember } from "@/lib/services/accounts";
+import { addMember, cancelInvite, removeMember, setMemberRole } from "@/lib/services/accounts";
+import { assertWithinLimit } from "@/lib/services/billing";
 import { applyRule } from "@/lib/services/automation";
 import { saveProductCosts } from "@/lib/services/dataset";
 import { updateRule } from "@/lib/services/rules";
@@ -29,6 +30,8 @@ async function guard<T>(fn: () => Promise<T>, ok: string | (() => string), paths
 
 export async function saveCredentialsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "admin");
+  if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   return guard(async () => {
     const store = await getStore(db, workspace.id, storeId);
@@ -41,7 +44,7 @@ export async function saveCredentialsAction(_: ActionState, form: FormData): Pro
 }
 
 export async function disconnectAction(form: FormData) {
-  const { db, workspace } = await requireContext();
+  const { db, workspace } = await requireRole("admin");
   await disconnectStore(db, workspace.id, String(form.get("storeId")));
   revalidatePath("/", "layout");
 }
@@ -51,6 +54,8 @@ const uploadRange = () => ({ from: addDays(today(), -365), to: today() });
 
 export async function syncNowAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "member");
+  if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   return guard(async () => {
     const store = await getStore(db, workspace.id, storeId);
@@ -61,6 +66,8 @@ export async function syncNowAction(_: ActionState, form: FormData): Promise<Act
 
 export async function uploadReportAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "member");
+  if (denied) return { error: denied };
   const storeId = String(form.get("storeId"));
   const kind = String(form.get("kind") || "auto");
   const from = String(form.get("from") ?? "");
@@ -85,7 +92,7 @@ export async function uploadReportAction(_: ActionState, form: FormData): Promis
 }
 
 export async function deleteReportAction(form: FormData) {
-  const { db, workspace } = await requireContext();
+  const { db, workspace } = await requireRole("member");
   const storeId = String(form.get("storeId"));
   await deleteReportFile(db, workspace.id, storeId, String(form.get("fileId")));
   const store = await getStore(db, workspace.id, storeId);
@@ -95,6 +102,8 @@ export async function deleteReportAction(form: FormData) {
 
 export async function saveStoreSettingsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "admin");
+  if (denied) return { error: denied };
   const settings: Record<string, number> = {};
   for (const k of ["commissionPct", "fulfilmentFee"]) {
     const v = form.get(k);
@@ -105,6 +114,8 @@ export async function saveStoreSettingsAction(_: ActionState, form: FormData): P
 
 export async function saveCostsAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "member");
+  if (denied) return { error: denied };
   const entries: { marketplace: MarketplaceId; sku: string; cogs: number }[] = [];
   for (const [k, v] of form.entries()) {
     if (!k.startsWith("cogs|") || v === "") continue;
@@ -117,6 +128,8 @@ export async function saveCostsAction(_: ActionState, form: FormData): Promise<A
 
 export async function updateRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "member");
+  if (denied) return { error: denied };
   const params: Record<string, number> = {};
   for (const [k, v] of form.entries()) if (k.startsWith("param.")) params[k.slice(6)] = Number(v);
   const marketplaces = MARKETPLACES.filter((m) => form.get(`mp.${m}`) === "on");
@@ -136,6 +149,8 @@ export async function updateRuleAction(_: ActionState, form: FormData): Promise<
 
 export async function applyRuleAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "member");
+  if (denied) return { error: denied };
   let n = 0;
   const r = await guard(async () => {
     const res = await applyRule(db, workspace.id, String(form.get("ruleId")));
@@ -146,6 +161,8 @@ export async function applyRuleAction(_: ActionState, form: FormData): Promise<A
 
 export async function renameWorkspaceAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "admin");
+  if (denied) return { error: denied };
   const name = String(form.get("name") ?? "").trim();
   return guard(async () => {
     if (!name) throw new Error("Name can't be empty");
@@ -154,7 +171,38 @@ export async function renameWorkspaceAction(_: ActionState, form: FormData): Pro
 }
 
 export async function addMemberAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const { db, workspace } = await requireContext();
-  if (workspace.role !== "owner") return { error: "Only the owner can add members" };
-  return guard(() => addMember(db, workspace.id, String(form.get("email") ?? "")), "Member added", ["/settings"]);
+  const { db, user, workspace } = await requireContext();
+  const denied = roleError(workspace.role, "admin");
+  if (denied) return { error: denied };
+  const role = String(form.get("role") ?? "member");
+  let result: "added" | "invited" = "added";
+  return guard(
+    async () => {
+      if (!["admin", "member", "viewer"].includes(role)) throw new Error("Pick a role");
+      await assertWithinLimit(db, { workspaceId: workspace.id }, "seats");
+      result = await addMember(db, workspace.id, String(form.get("email") ?? ""), role as "admin" | "member" | "viewer", user.id);
+    },
+    () => (result === "added" ? "Added to the workspace" : "Invited. They'll get access as soon as they sign up with that email."),
+    ["/settings"],
+  );
+}
+
+export async function setMemberRoleAction(form: FormData) {
+  const { db, workspace } = await requireRole("admin");
+  const role = String(form.get("role"));
+  if (!["admin", "member", "viewer"].includes(role)) return;
+  await setMemberRole(db, workspace.id, String(form.get("userId")), role as "admin" | "member" | "viewer");
+  revalidatePath("/settings");
+}
+
+export async function removeMemberAction(form: FormData) {
+  const { db, workspace } = await requireRole("admin");
+  await removeMember(db, workspace.id, String(form.get("userId")));
+  revalidatePath("/settings");
+}
+
+export async function cancelInviteAction(form: FormData) {
+  const { db, workspace } = await requireRole("admin");
+  await cancelInvite(db, workspace.id, String(form.get("inviteId")));
+  revalidatePath("/settings");
 }

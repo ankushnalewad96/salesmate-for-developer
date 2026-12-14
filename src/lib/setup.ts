@@ -36,3 +36,23 @@ export function missingSetup(): SetupItem[] {
   }
   return out;
 }
+
+/** Settings that unlock optional features: shown on /setup but never block the site. */
+export function optionalSetup(): SetupItem[] {
+  const out: SetupItem[] = [];
+  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+    out.push({
+      key: "RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET",
+      why: "Turns on paid plans: free trial, then monthly subscriptions through Razorpay. Until they're set, every feature is free and unlimited.",
+      how: "Razorpay Dashboard → Account & Settings → API Keys → Generate key (Test mode first, then Live).",
+    });
+  }
+  if (!process.env.RAZORPAY_WEBHOOK_SECRET) {
+    out.push({
+      key: "RAZORPAY_WEBHOOK_SECRET",
+      why: "Confirms payments, renewals, failures and cancellations automatically.",
+      how: "Razorpay Dashboard → Account & Settings → Webhooks → Add: URL https://<your-domain>/api/billing/razorpay, events subscription.*, choose a secret and use the same value here.",
+    });
+  }
+  return out;
+}

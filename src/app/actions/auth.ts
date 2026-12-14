@@ -8,6 +8,7 @@ import { AuthError, createGuest, createSession, createWorkspace, deleteSession, 
 import { lastNDays } from "@/lib/dates";
 import { syncWorkspace } from "@/lib/services/sync";
 import { demoOnly } from "@/lib/setup";
+import { assertWithinLimit, PlanLimitError } from "@/lib/services/billing";
 
 const NO_DB = "Accounts aren't available yet because this site has no database connected. Use \"Try the demo\" below, or see /setup.";
 
@@ -69,6 +70,12 @@ export async function switchWorkspaceAction(form: FormData) {
 export async function createWorkspaceAction(form: FormData) {
   const { db, user } = await requireContext();
   const name = String(form.get("name") ?? "").trim() || "New workspace";
+  try {
+    await assertWithinLimit(db, { ownerId: user.id }, "workspaces");
+  } catch (e) {
+    if (e instanceof PlanLimitError) redirect(`/billing?notice=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
   const ws = await createWorkspace(db, user.id, name);
   (await cookies()).set(WORKSPACE_COOKIE, ws.id, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 365 * 86400 });
   redirect("/stores");

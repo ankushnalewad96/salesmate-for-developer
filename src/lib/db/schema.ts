@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -29,6 +29,8 @@ export const sessions = pgTable(
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** The billing owner: the user whose subscription covers this workspace (an agency owns its client workspaces). */
+  ownerId: uuid("owner_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
 
@@ -37,7 +39,8 @@ export const memberships = pgTable(
   {
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["owner", "member"] }).notNull().default("member"),
+    /** owner/admin manage stores, team and settings; member can upload, sync and apply rules; viewer is read-only */
+    role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull().default("member"),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index("memberships_user_idx").on(t.userId)],
@@ -240,3 +243,41 @@ export const syncRuns = pgTable(
   },
   (t) => [index("sync_runs_store_idx").on(t.storeId, t.startedAt)],
 );
+
+// ---------- billing & team ----------
+
+/** One subscription per billing owner (a seller, or an agency covering its client workspaces). */
+export const subscriptions = pgTable("subscriptions", {
+  ownerId: uuid("owner_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  plan: text("plan", { enum: ["trial", "starter", "growth", "agency"] }).notNull().default("trial"),
+  status: text("status", { enum: ["trialing", "active", "past_due", "cancelled", "expired"] }).notNull().default("trialing"),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  /** Plan chosen at checkout, applied when the payment provider confirms */
+  pendingPlan: text("pending_plan"),
+  provider: text("provider"),
+  providerSubscriptionId: text("provider_subscription_id").unique(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
+});
+
+/** Invitations for people who don't have an account yet; accepted automatically when they sign up with that email. */
+export const invites = pgTable(
+  "invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role", { enum: ["admin", "member", "viewer"] }).notNull().default("member"),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("invites_workspace_email_uq").on(t.workspaceId, t.email), index("invites_email_idx").on(t.email)],
+);
+
+/** Small key/value store for server-side state such as payment-provider plan ids. */
+export const appConfig = pgTable("app_config", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

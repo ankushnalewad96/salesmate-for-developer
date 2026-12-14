@@ -3,6 +3,9 @@ import { signOutAction, switchWorkspaceAction } from "@/app/actions/auth";
 import { requireContext } from "@/lib/auth/session";
 import { listStores } from "@/lib/services/stores";
 import { demoOnly } from "@/lib/setup";
+import { BRAND } from "@/lib/brand";
+import { headers } from "next/headers";
+import { entitlementsForWorkspace } from "@/lib/services/billing";
 
 const NAV = [
   ["/", "Dashboard"],
@@ -12,19 +15,28 @@ const NAV = [
   ["/automation", "Automation rules"],
   ["/alerts", "Alerts"],
   ["/stores", "Stores & sync"],
-  ["/settings", "Workspace"],
+  ["/clients", "Clients"],
+  ["/settings", "Team & settings"],
+  ["/billing", "Billing"],
 ] as const;
+
+/** Pages that stay reachable when the plan has lapsed. */
+const ALWAYS_OPEN = ["/billing", "/settings"];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { db, user, workspace, workspaces } = await requireContext();
   const stores = await listStores(db, workspace.id);
+  const ent = await entitlementsForWorkspace(db, workspace.id);
+  const path = (await headers()).get("x-pathname") ?? "/";
+  const locked = ent.enabled && !ent.active && !ALWAYS_OPEN.some((p) => path === p || path.startsWith(`${p}/`));
+  const isGuest = user.email.endsWith("@guest.invalid");
   const sample = stores.filter((s) => s.source === "sample").map((s) => s.name);
   const connected = stores.filter((s) => s.source === "live" || s.source === "env").length;
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          Seller Analytics
+          {BRAND}
           <small>{workspace.name}</small>
         </div>
         {workspaces.length > 1 && (
@@ -65,7 +77,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             No stores connected yet, so there&apos;s no data to show. <Link href="/stores">Connect Amazon, Flipkart or Meesho</Link> to get started.
           </div>
         )}
-        {children}
+        {ent.enabled && !isGuest && ent.status === "trialing" && ent.active && (
+          <div className="banner">
+            Free trial: {ent.daysLeft} day{ent.daysLeft === 1 ? "" : "s"} left. <Link href="/billing">Choose a plan</Link> to keep your data syncing after the trial.
+          </div>
+        )}
+        {ent.enabled && ent.status === "past_due" && ent.active && (
+          <div className="banner error">The last payment didn&apos;t go through. <Link href="/billing">Update payment</Link> to avoid interruption.</div>
+        )}
+        {locked ? (
+          <div className="card paywall">
+            <h1>{ent.status === "trialing" ? "Your free trial has ended" : "Your plan isn't active"}</h1>
+            <p className="sub">Your stores, data and rules are saved. Choose a plan to pick up where you left off.</p>
+            <Link className="btn" href="/billing">See plans</Link>
+          </div>
+        ) : (
+          children
+        )}
       </main>
     </div>
   );

@@ -1,3 +1,4 @@
+import { assertWithinLimit } from "./billing";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { AmazonConnector } from "../connectors/amazon";
 import { INDIA_MARKETPLACE_ID, type AmazonCredentials } from "../connectors/amazon/config";
@@ -55,6 +56,7 @@ export async function getStore(db: DB, workspaceId: string, storeId: string): Pr
 /** Saves credentials (encrypted) and switches the store to live data. Empty secret fields keep their saved value. */
 export async function saveCredentials(db: DB, workspaceId: string, storeId: string, input: Record<string, string>) {
   const store = await getStore(db, workspaceId, storeId);
+  if (store.source !== "live" && store.source !== "env") await assertWithinLimit(db, { workspaceId }, "stores");
   const fields = CREDENTIAL_FIELDS[store.marketplace];
   const previous = store.credentialsEnc ? decryptJson<Record<string, string>>(store.credentialsEnc) : {};
   const merged: Record<string, string> = {};
@@ -112,6 +114,7 @@ export async function addReportFile(db: DB, workspaceId: string, storeId: string
   if (!REPORT_KINDS[store.marketplace].includes(kind)) throw new Error("This report type isn't used for this marketplace");
   if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
   if (!content.trim()) throw new Error(`${name} is empty`);
+  if (store.marketplace !== "flipkart" && store.source !== "live") await assertWithinLimit(db, { workspaceId }, "stores");
   await db.insert(reportFiles).values({ storeId: store.id, kind, name, content, meta });
   if (store.marketplace !== "flipkart" && store.source !== "live") {
     await db.update(stores).set({ source: "live", lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));

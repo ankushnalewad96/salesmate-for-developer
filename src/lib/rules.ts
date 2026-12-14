@@ -95,12 +95,14 @@ export function evaluateRule(rule: Rule, d: Dataset): ProposedAction[] {
       const { minOrders, maxAcos, bidMultiplier } = rule.params;
       const existing = new Set(keywords.filter((k) => k.matchType === "exact").map((k) => `${k.marketplace}:${k.text.toLowerCase()}`));
       const byTerm = groupAds(ads, (r) => `${r.marketplace}|${r.searchTerm}`);
+      const skuOf = new Map<string, string>();
+      for (const r of ads) if (r.adOrders > 0 && !skuOf.has(`${r.marketplace}|${r.searchTerm}`)) skuOf.set(`${r.marketplace}|${r.searchTerm}`, r.sku);
       const out: ProposedAction[] = [];
       for (const [key, m] of byTerm) {
         const [mp, term] = key.split("|") as [MarketplaceId, string];
         if (existing.has(`${mp}:${term.toLowerCase()}`)) continue;
         if (m.adOrders < minOrders || m.acos == null || m.acos > maxAcos) continue;
-        out.push({ ...base, marketplace: mp, entityType: "new_keyword", entityId: `${mp}:${term}`, entityName: term, action: "create_keyword", from: null, to: round2((m.cpc ?? 0) * bidMultiplier), reason: `${m.adOrders} orders at ${pct(m.acos)} ACoS; create exact-match keyword` });
+        out.push({ ...base, marketplace: mp, entityType: "new_keyword", entityId: `${mp}:${term}`, entityName: term, sku: skuOf.get(key), action: "create_keyword", from: null, to: round2((m.cpc ?? 0) * bidMultiplier), reason: `${m.adOrders} orders at ${pct(m.acos)} ACoS; create exact-match keyword` });
       }
       return out.sort((a, b) => Number(b.to) - Number(a.to));
     }

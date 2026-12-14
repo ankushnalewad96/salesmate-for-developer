@@ -109,3 +109,4 @@ details summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
 .ramp { display: inline-block; width: 120px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, var(--seq-100), var(--seq-700)); vertical-align: -1px; }
 .bar-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .bar-cell span.bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); }
+.banner.error { color: var(--text-primary); }

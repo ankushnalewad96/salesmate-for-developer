@@ -11,18 +11,16 @@ export interface ConnectorCapabilities {
 
 /**
  * Every marketplace integration implements this interface. The rest of the app
- * (KPIs, rules, alerts, UI) only ever talks to connectors through it, so adding a
- * new marketplace (Myntra, Ajio, JioMart, Shopify, ...) means writing one adapter.
+ * (sync, KPIs, rules, alerts, UI) only talks to marketplaces through it, so adding a
+ * marketplace (Myntra, Ajio, JioMart, Shopify, ...) means writing one adapter.
  */
 export interface MarketplaceConnector {
   id: MarketplaceId;
   name: string;
   currency: "INR";
   capabilities: ConnectorCapabilities;
-  /** "live" when credentials are configured, otherwise "sample" (built-in demo data) */
+  /** "live" talks to the marketplace; "sample" serves built-in demo data */
   mode(): "live" | "sample";
-  /** Env vars that must be set to switch this connector to live mode */
-  requiredCredentials: string[];
 
   getProducts(): Promise<Product[]>;
   getSales(range: DateRange): Promise<SalesDaily[]>;
@@ -31,12 +29,18 @@ export interface MarketplaceConnector {
   applyActions(actions: ProposedAction[]): Promise<ActionLogEntry[]>;
 }
 
-export class NotConnectedError extends Error {
-  constructor(marketplace: string, what: string) {
-    super(`${marketplace}: live ${what} sync is not implemented yet. Remove credentials to use sample data.`);
+export class ConnectorError extends Error {
+  constructor(
+    public marketplace: string,
+    message: string,
+    public status?: number,
+  ) {
+    super(`${marketplace}: ${message}`);
   }
 }
 
-export function credentialsPresent(vars: string[]): boolean {
-  return vars.every((v) => Boolean(process.env[v]?.trim()));
+/** Shared helper: mark every action as not sent, with a reason. */
+export function simulated(actions: ProposedAction[], message: string): ActionLogEntry[] {
+  const appliedAt = new Date().toISOString();
+  return actions.map((a) => ({ ...a, appliedAt, status: "simulated" as const, message }));
 }

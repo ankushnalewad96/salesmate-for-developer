@@ -21,7 +21,7 @@ export default async function SearchTerms({ searchParams }: { searchParams: Sear
       <h1>Search terms</h1>
       <p className="sub">What shoppers actually typed before clicking your ads. {inr(wasted)} went to terms with 20+ clicks and no orders in this period.</p>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} allowed={["amazon", "flipkart"]} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} allowed={["amazon", "flipkart"]} />
       </Suspense>
       <div className="card">
         <div className="table-wrap">

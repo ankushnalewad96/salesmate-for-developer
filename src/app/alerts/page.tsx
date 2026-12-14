@@ -14,7 +14,7 @@ export default async function Alerts({ searchParams }: { searchParams: SearchPar
       <h1>Alerts</h1>
       <p className="sub">Stock-outs, lost Buy Box, sales drops and ACoS spikes compared with the previous period of the same length.</p>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
       </Suspense>
       <div className="card">
         {alerts.length === 0 && <p className="muted"><span className="status good">All clear</span> Nothing needs attention.</p>}

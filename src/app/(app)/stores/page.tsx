@@ -3,10 +3,55 @@ import { ActionForm } from "@/components/ActionForm";
 import { requireContext } from "@/lib/auth/session";
 import { REQUIRED_ENV } from "@/lib/connectors/registry";
 import { decryptJson } from "@/lib/crypto";
+import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
 import { CREDENTIAL_FIELDS, listReportFiles, listStores } from "@/lib/services/stores";
 
+const KIND_LABEL: Record<string, string> = { ...AMAZON_REPORT_KINDS, flipkart_ads: "Flipkart Ads report", meesho_orders: "Meesho orders", meesho_inventory: "Meesho inventory" };
+
+/** Where each Amazon report lives in Seller Central / the Ads console, in the order sellers should grab them. */
+const AMAZON_GUIDE: { title: string; where: string; gives: string; required?: boolean }[] = [
+  {
+    title: "Business Report: Detail Page Sales and Traffic by Child Item",
+    where: "Seller Central → Business reports → By ASIN → Detail Page Sales and Traffic by Child Item. Pick the date range (e.g. last 30 days) → Download (.csv).",
+    gives: "Sales, units, sessions and Buy Box % for each product.",
+    required: true,
+  },
+  {
+    title: "Business Report: Sales and Traffic by Date",
+    where: "Seller Central → Business reports → By Date → Sales and Traffic. Same date range, view by Day → Download (.csv).",
+    gives: "Daily sales, orders, sessions and refunds for the trend charts.",
+    required: true,
+  },
+  {
+    title: "Sponsored Products: Search term report",
+    where: "Advertising reports (Ads console → Measurement & reporting → Sponsored ads reports) → Create report → Sponsored Products → Search term, Time unit: Daily, same date range → Run → Download (.xlsx or .csv).",
+    gives: "Ad spend, ad sales, ACoS and what shoppers searched. Powers Campaigns, Search terms and the bid rules.",
+    required: true,
+  },
+  {
+    title: "Sponsored Products: Advertised product report",
+    where: "Same place → Report type: Advertised product, Time unit: Daily.",
+    gives: "Which product each ad group advertises, so ad spend shows per product.",
+  },
+  {
+    title: "Sponsored Products: Campaign report",
+    where: "Same place → Report type: Campaign, Time unit: Daily.",
+    gives: "Campaign status and budgets.",
+  },
+  {
+    title: "All Orders report",
+    where: "Seller Central → Reports → Fulfilment → Sales: All Orders → Order date, same range → Request download (.txt).",
+    gives: "Exact sales per product per day (more precise than Business Reports).",
+  },
+  {
+    title: "Inventory",
+    where: "Inventory reports → Active Listings Report (.txt), and for FBA: Reports → Fulfilment → Inventory: Manage FBA Inventory.",
+    gives: "Stock, inbound units and prices, for days-of-cover and stock alerts.",
+  },
+];
+
 const REPORT_KINDS = {
-  amazon: [],
+  amazon: [["auto", "Detect automatically"], ...Object.entries(AMAZON_REPORT_KINDS)] as [string, string][],
   flipkart: [["flipkart_ads", "Flipkart Ads report (campaign or search-query CSV)"]],
   meesho: [
     ["meesho_orders", "Orders export"],
@@ -31,6 +76,7 @@ export default async function Stores() {
       {stores.map((s, i) => {
         const saved = s.credentialsEnc && s.source === "live" ? decryptJson<Record<string, string>>(s.credentialsEnc) : {};
         const fields = CREDENTIAL_FIELDS[s.marketplace];
+        const amazonUploads = s.marketplace === "amazon" && !s.credentialsEnc;
         const status = s.lastSyncStatus === "error" ? "critical" : s.source === "live" || s.source === "env" ? "good" : "warning";
         return (
           <div className="card" key={s.id}>
@@ -65,8 +111,8 @@ export default async function Stores() {
             )}
 
             {fields.length > 0 && (
-              <details open={s.source !== "live" && s.source !== "env"}>
-                <summary>{s.source === "live" ? "Update credentials" : "Connect account"}</summary>
+              <details open={s.marketplace !== "amazon" && s.source !== "live" && s.source !== "env"}>
+                <summary>{s.source === "live" && !amazonUploads ? "Update credentials" : s.marketplace === "amazon" ? "Connect with SP-API keys (needs developer access)" : "Connect account"}</summary>
                 <ActionForm action={saveCredentialsAction} submit="Save and sync">
                   <input type="hidden" name="storeId" value={s.id} />
                   <div className="form-grid">
@@ -89,9 +135,26 @@ export default async function Stores() {
               </details>
             )}
 
-            {REPORT_KINDS[s.marketplace].length > 0 && (
-              <details open={s.marketplace === "meesho" && s.source !== "live"}>
-                <summary>Upload reports</summary>
+            {REPORT_KINDS[s.marketplace].length > 0 && !(s.marketplace === "amazon" && s.credentialsEnc) && (
+              <details open={(s.marketplace === "meesho" || s.marketplace === "amazon") && (s.source !== "live" || files[i].length > 0)}>
+                <summary>{s.marketplace === "amazon" ? "Upload Seller Central reports (no API access needed)" : "Upload reports"}</summary>
+                {s.marketplace === "amazon" && (
+                  <div className="report-guide">
+                    <p className="muted">
+                      Download these from Seller Central for the same date range and upload them together. The first three are enough to fill the dashboard,
+                      Campaigns, Search terms and Products. CSV, TXT and XLSX all work, and the report type is detected for you.
+                    </p>
+                    <ol>
+                      {AMAZON_GUIDE.map((g) => (
+                        <li key={g.title}>
+                          <strong>{g.title}</strong> {g.required ? <span className="status good">Start here</span> : <span className="muted">(optional)</span>}
+                          <div className="muted">{g.where}</div>
+                          <div>{g.gives}</div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
                 <ActionForm action={uploadReportAction} submit="Upload and sync" encType="multipart/form-data">
                   <input type="hidden" name="storeId" value={s.id} />
                   <div className="form-grid">
@@ -104,9 +167,21 @@ export default async function Stores() {
                       </select>
                     </label>
                     <label>
-                      CSV file(s)
-                      <input type="file" name="file" accept=".csv,.tsv,.txt,text/csv" multiple required />
+                      Report file(s)
+                      <input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv" multiple required />
                     </label>
+                    {s.marketplace === "amazon" && (
+                      <>
+                        <label>
+                          Report period from (only needed for the Child Item report on its own)
+                          <input type="date" name="from" />
+                        </label>
+                        <label>
+                          Report period to
+                          <input type="date" name="to" />
+                        </label>
+                      </>
+                    )}
                   </div>
                 </ActionForm>
                 {files[i].length > 0 && (
@@ -116,7 +191,7 @@ export default async function Stores() {
                       {files[i].map((f) => (
                         <tr key={f.id}>
                           <td>{f.name}</td>
-                          <td className="left">{f.kind}</td>
+                          <td className="left">{KIND_LABEL[f.kind] ?? f.kind}</td>
                           <td>{f.uploadedAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td>
                           <td>
                             <form action={deleteReportAction}>
@@ -133,21 +208,21 @@ export default async function Stores() {
               </details>
             )}
 
-            {s.marketplace !== "amazon" && (
+            {(s.marketplace !== "amazon" || amazonUploads) && (
               <details>
                 <summary>Fee defaults</summary>
                 <ActionForm action={saveStoreSettingsAction} submit="Save fees">
                   <input type="hidden" name="storeId" value={s.id} />
                   <div className="form-grid">
-                    {s.marketplace === "flipkart" && (
+                    {s.marketplace !== "meesho" && (
                       <label>
                         Commission %
-                        <input name="commissionPct" type="number" step="any" defaultValue={typeof s.settings.commissionPct === "number" ? s.settings.commissionPct * 100 : 14} />
+                        <input name="commissionPct" type="number" step="any" defaultValue={typeof s.settings.commissionPct === "number" ? s.settings.commissionPct * 100 : s.marketplace === "amazon" ? 15 : 14} />
                       </label>
                     )}
                     <label>
                       Shipping + fixed fees per unit ₹
-                      <input name="fulfilmentFee" type="number" step="any" defaultValue={typeof s.settings.fulfilmentFee === "number" ? s.settings.fulfilmentFee : s.marketplace === "flipkart" ? 70 : 50} />
+                      <input name="fulfilmentFee" type="number" step="any" defaultValue={typeof s.settings.fulfilmentFee === "number" ? s.settings.fulfilmentFee : s.marketplace === "meesho" ? 50 : 70} />
                     </label>
                   </div>
                 </ActionForm>

@@ -174,6 +174,8 @@ export const reportFiles = pgTable(
     kind: text("kind").notNull(),
     name: text("name").notNull(),
     content: text("content").notNull(),
+    /** e.g. the period a totals-only report covers: { from, to } */
+    meta: jsonb("meta").$type<{ from?: string; to?: string }>().notNull().default({}),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("report_files_store_kind_idx").on(t.storeId, t.kind)],

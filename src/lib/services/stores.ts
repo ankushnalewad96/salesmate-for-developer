@@ -3,6 +3,7 @@ import { AmazonConnector } from "../connectors/amazon";
 import { INDIA_MARKETPLACE_ID, type AmazonCredentials } from "../connectors/amazon/config";
 import { FlipkartConnector } from "../connectors/flipkart";
 import type { FlipkartCredentials } from "../connectors/flipkart/client";
+import { AMAZON_REPORT_KINDS, AmazonReportsConnector, detectAmazonReport, type ReportMeta } from "../connectors/amazon/reports";
 import { MeeshoConnector } from "../connectors/meesho";
 import { connectorFromEnv, missingEnv } from "../connectors/registry";
 import type { ReportFile, ReportSource } from "../connectors/report-source";
@@ -88,16 +89,38 @@ export async function updateStoreSettings(db: DB, workspaceId: string, storeId: 
   await db.update(stores).set({ settings: { ...store.settings, ...settings } }).where(eq(stores.id, store.id));
 }
 
-export async function addReportFile(db: DB, workspaceId: string, storeId: string, kind: string, name: string, content: string) {
+const REPORT_KINDS: Record<MarketplaceId, string[]> = {
+  amazon: Object.keys(AMAZON_REPORT_KINDS),
+  flipkart: ["flipkart_ads"],
+  meesho: ["meesho_orders", "meesho_inventory"],
+};
+
+/**
+ * Stores an uploaded report. kind "auto" detects Amazon reports from their header row.
+ * Returns the kind that was stored. Uploading switches a report-based store to live.
+ */
+export async function addReportFile(db: DB, workspaceId: string, storeId: string, kind: string, name: string, content: string, meta: ReportMeta = {}): Promise<string> {
   const store = await getStore(db, workspaceId, storeId);
-  const allowed = store.marketplace === "meesho" ? ["meesho_orders", "meesho_inventory"] : store.marketplace === "flipkart" ? ["flipkart_ads"] : [];
-  if (!allowed.includes(kind)) throw new Error("This report type isn't used for this marketplace");
-  if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
-  await db.insert(reportFiles).values({ storeId: store.id, kind, name, content });
-  if (store.marketplace === "meesho" && store.source !== "live") {
-    await db.update(stores).set({ source: "live", lastSyncAt: null }).where(eq(stores.id, store.id));
+  if (store.marketplace === "amazon") {
+    if (store.credentialsEnc) throw new Error("This Amazon store syncs through the API. Disconnect it first to use report uploads instead.");
+    const detected = detectAmazonReport(content);
+    if (kind === "auto") {
+      if (!detected) throw new Error(`${name}: couldn't tell which Amazon report this is. Pick the report type from the list.`);
+      kind = detected;
+    }
   }
+  if (!REPORT_KINDS[store.marketplace].includes(kind)) throw new Error("This report type isn't used for this marketplace");
+  if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
+  if (!content.trim()) throw new Error(`${name} is empty`);
+  await db.insert(reportFiles).values({ storeId: store.id, kind, name, content, meta });
+  if (store.marketplace !== "flipkart" && store.source !== "live") {
+    await db.update(stores).set({ source: "live", lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));
+  }
+  return kind;
 }
+
+/** True when the store's data comes from uploaded reports rather than an API. */
+export const usesReportUploads = (store: Store) => store.source === "live" && (store.marketplace === "meesho" || (store.marketplace === "amazon" && !store.credentialsEnc));
 
 export async function listReportFiles(db: DB, storeId: string) {
   return db
@@ -125,6 +148,14 @@ class DbReportSource implements ReportSource {
       .orderBy(asc(reportFiles.uploadedAt));
     return rows.map((r) => ({ name: r.name, kind: r.kind, content: r.content }));
   }
+  async listWithMeta(kind: string) {
+    const rows = await this.db
+      .select()
+      .from(reportFiles)
+      .where(and(eq(reportFiles.storeId, this.storeId), eq(reportFiles.kind, kind)))
+      .orderBy(asc(reportFiles.uploadedAt));
+    return rows.map((r) => ({ name: r.name, kind: r.kind, content: r.content, meta: r.meta }));
+  }
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -142,6 +173,7 @@ export function connectorForStore(db: DB, store: Store): MarketplaceConnector {
   const reports = new DbReportSource(db, store.id);
   switch (store.marketplace) {
     case "amazon":
+      if (!store.credentialsEnc) return new AmazonReportsConnector(reports, { referralFeePct: num(store.settings.commissionPct), fulfilmentFee: num(store.settings.fulfilmentFee) });
       return new AmazonConnector(creds as unknown as AmazonCredentials);
     case "flipkart":
       return new FlipkartConnector(

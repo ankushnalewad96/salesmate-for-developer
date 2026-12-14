@@ -190,3 +190,29 @@ describe("disconnect", () => {
     expect((await listStores(db, workspace.id)).find((s) => s.id === ms.id)!.source).toBe("none");
   });
 });
+
+describe("amazon report uploads", () => {
+  it("detects the report, switches the store to live and fills the dataset", async () => {
+    const { workspace } = await signUp(db, { email: "amz@example.com", password: "password123" });
+    const amz = (await listStores(db, workspace.id)).find((s) => s.marketplace === "amazon")!;
+    const [d1, d2] = [lastNDays(2).from, lastNDays(2).to];
+    const dmy = (iso: string) => iso.split("-").reverse().join("/");
+    const byDate = `"Date","Ordered Product Sales","Units Ordered","Total Order Items","Sessions - Total","Units Refunded"\n"${dmy(d1)}","₹1,000.00","2","2","50","0"\n"${dmy(d2)}","₹4,430.58","7","7","120","1"\n`;
+    expect(await addReportFile(db, workspace.id, amz.id, "auto", "BusinessReport.csv", byDate)).toBe("amazon_business_date");
+    await expect(addReportFile(db, workspace.id, amz.id, "auto", "x.csv", "a,b\n1,2\n")).rejects.toThrow(/couldn't tell/);
+    const store = (await listStores(db, workspace.id)).find((s) => s.id === amz.id)!;
+    expect(store.source).toBe("live");
+    const r = await syncStore(db, store, { range: lastNDays(30) });
+    expect(r.status).toBe("ok");
+    const ds = await loadWorkspaceDataset(db, workspace.id, lastNDays(7));
+    expect(Math.round(ds.sales.reduce((a, s) => a + s.revenue, 0) * 100) / 100).toBe(5430.58);
+    expect(ds.sales.reduce((a, s) => a + s.sessions, 0)).toBe(170);
+  });
+
+  it("refuses uploads on an Amazon store connected through the API", async () => {
+    const { workspace } = await signUp(db, { email: "amzapi@example.com", password: "password123" });
+    const amz = (await listStores(db, workspace.id)).find((s) => s.marketplace === "amazon")!;
+    await saveCredentials(db, workspace.id, amz.id, { spClientId: "a", spClientSecret: "b", spRefreshToken: "c", sellerId: "d" });
+    await expect(addReportFile(db, workspace.id, amz.id, "auto", "r.csv", "Date,Ordered Product Sales\n")).rejects.toThrow(/syncs through the API/);
+  });
+});

@@ -24,6 +24,22 @@ Reports used: `GET_MERCHANT_LISTINGS_ALL_DATA`, `GET_FLAT_FILE_ALL_ORDERS_DATA_B
 
 Covered today: Sponsored Products (campaigns, ad groups, keywords, product ads, daily search-term report, bid/budget/state updates, campaign negative keywords, new exact keywords). Sponsored Brands and Display reporting is on the roadmap.
 
+### Amazon without API access: upload reports
+
+If your login can't create an SP-API app (Seller Central → Apps and Services → Develop Apps isn't available), use **Stores & sync → Amazon.in → Upload Seller Central reports**. Use the same date range for every report. CSV, TXT and XLSX all work, and the report type is detected from its header row.
+
+| Report | Where in Seller Central | What it fills |
+| --- | --- | --- |
+| Detail Page Sales and Traffic by Child Item | Business reports → By ASIN | Per-product sales, sessions and Buy Box % |
+| Sales and Traffic (by Date) | Business reports → By Date | Daily sales, orders, sessions and refunds |
+| Sponsored Products: Search term (Daily) | Advertising reports → Sponsored ads reports → Create report | Spend, ad sales, ACoS and search terms |
+| Sponsored Products: Advertised product (Daily), optional | same | Ad spend per SKU |
+| Sponsored Products: Campaign, optional | same | Campaign status and budget |
+| All Orders, optional | Reports → Fulfilment → Sales: All Orders | Exact per-SKU daily sales (used instead of Business Reports) |
+| Active Listings / Manage FBA Inventory, optional | Inventory reports; Reports → Fulfilment → Inventory | Stock, inbound units and price |
+
+Without an order report, daily totals from "by Date" are split across products by their share in the Child Item report. Bid and budget changes from the rules are logged as "simulated", so you make them in the Ads console yourself.
+
 ## Flipkart
 
 ### Seller API (required): orders, returns, listing price and stock

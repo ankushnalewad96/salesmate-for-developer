@@ -8,17 +8,20 @@ import { addMember } from "@/lib/services/accounts";
 import { applyRule } from "@/lib/services/automation";
 import { saveProductCosts } from "@/lib/services/dataset";
 import { updateRule } from "@/lib/services/rules";
-import { addReportFile, CREDENTIAL_FIELDS, deleteReportFile, disconnectStore, getStore, saveCredentials, updateStoreSettings } from "@/lib/services/stores";
+import { addReportFile, usesReportUploads, CREDENTIAL_FIELDS, deleteReportFile, disconnectStore, getStore, saveCredentials, updateStoreSettings } from "@/lib/services/stores";
 import { syncStore } from "@/lib/services/sync";
 import { MARKETPLACES, type MarketplaceId } from "@/lib/types";
+import { AMAZON_REPORT_KINDS } from "@/lib/connectors/amazon/reports";
+import { reportText } from "@/lib/connectors/xlsx";
+import { addDays, today } from "@/lib/dates";
 
 export type ActionState = { ok?: string; error?: string } | undefined;
 
-async function guard<T>(fn: () => Promise<T>, ok: string, paths: string[] = ["/"]): Promise<ActionState> {
+async function guard<T>(fn: () => Promise<T>, ok: string | (() => string), paths: string[] = ["/"]): Promise<ActionState> {
   try {
     await fn();
     for (const p of paths) revalidatePath(p, "layout");
-    return { ok };
+    return { ok: typeof ok === "function" ? ok() : ok };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -43,11 +46,15 @@ export async function disconnectAction(form: FormData) {
   revalidatePath("/", "layout");
 }
 
+/** Reports can cover any period, so report-based stores rebuild the last year (including today) from all uploads. */
+const uploadRange = () => ({ from: addDays(today(), -365), to: today() });
+
 export async function syncNowAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
   const storeId = String(form.get("storeId"));
   return guard(async () => {
-    const r = await syncStore(db, await getStore(db, workspace.id, storeId));
+    const store = await getStore(db, workspace.id, storeId);
+    const r = await syncStore(db, store, usesReportUploads(store) ? { range: uploadRange() } : {});
     if (r.status === "error") throw new Error(r.error);
   }, "Synced");
 }
@@ -55,20 +62,35 @@ export async function syncNowAction(_: ActionState, form: FormData): Promise<Act
 export async function uploadReportAction(_: ActionState, form: FormData): Promise<ActionState> {
   const { db, workspace } = await requireContext();
   const storeId = String(form.get("storeId"));
-  const kind = String(form.get("kind"));
+  const kind = String(form.get("kind") || "auto");
+  const from = String(form.get("from") ?? "");
+  const to = String(form.get("to") ?? "");
   const files = form.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
-  return guard(async () => {
-    if (!files.length) throw new Error("Choose a CSV file");
-    for (const f of files) await addReportFile(db, workspace.id, storeId, kind, f.name, await f.text());
-    const r = await syncStore(db, await getStore(db, workspace.id, storeId));
-    if (r.status === "error") throw new Error(`Uploaded, but the sync failed: ${r.error}`);
-  }, `Uploaded ${files.length} file${files.length === 1 ? "" : "s"} and synced`);
+  const stored: string[] = [];
+  return guard(
+    async () => {
+      if (!files.length) throw new Error("Choose a report file");
+      if ((from && !to) || (!from && to) || (from && to && from > to)) throw new Error("Enter both dates of the report period, start first");
+      for (const f of files) {
+        const content = reportText(new Uint8Array(await f.arrayBuffer()));
+        const k = await addReportFile(db, workspace.id, storeId, kind, f.name, content, from && to ? { from, to } : {});
+        stored.push(`${f.name}: ${AMAZON_REPORT_KINDS[k as keyof typeof AMAZON_REPORT_KINDS] ?? k}`);
+      }
+      const store = await getStore(db, workspace.id, storeId);
+      const r = await syncStore(db, store, { range: uploadRange() });
+      if (r.status === "error") throw new Error(`Uploaded, but the sync failed: ${r.error}`);
+    },
+    () => `Uploaded and synced. ${stored.join("; ")}`,
+  );
 }
 
 export async function deleteReportAction(form: FormData) {
   const { db, workspace } = await requireContext();
-  await deleteReportFile(db, workspace.id, String(form.get("storeId")), String(form.get("fileId")));
-  revalidatePath("/stores");
+  const storeId = String(form.get("storeId"));
+  await deleteReportFile(db, workspace.id, storeId, String(form.get("fileId")));
+  const store = await getStore(db, workspace.id, storeId);
+  if (usesReportUploads(store)) await syncStore(db, store, { range: uploadRange() });
+  revalidatePath("/", "layout");
 }
 
 export async function saveStoreSettingsAction(_: ActionState, form: FormData): Promise<ActionState> {

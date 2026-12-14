@@ -15,6 +15,13 @@
       "when": 1797230914793,
       "tag": "0001_stores_default_none",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797242700588,
+      "tag": "0002_report_files_meta",
+      "breakpoints": true
     }
   ]
 }

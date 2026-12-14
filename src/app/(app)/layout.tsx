@@ -21,7 +21,18 @@ const NAV: { group: string; items: [string, string][] }[] = [
       ["/sales-distribution", "Sales distribution"],
     ],
   },
-  { group: "Retail report", items: [["/products", "Products & profit"], ["/alerts", "Alerts"]] },
+  {
+    group: "Retail report",
+    items: [
+      ["/retail", "Retail overview"],
+      ["/product-explorer", "Product explorer"],
+      ["/products", "Products & profit"],
+      ["/inventory", "Inventory planner"],
+      ["/search-query", "Search query (SQP)"],
+      ["/search-catalog", "Search catalog (SCP)"],
+      ["/alerts", "Alerts"],
+    ],
+  },
   { group: "Automate", items: [["/automation", "Automation rules"]] },
   { group: "Account", items: [["/stores", "Stores & sync"], ["/clients", "Clients"], ["/settings", "Team & settings"], ["/billing", "Billing"]] },
 ];
@@ -61,7 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div key={g.group}>
               <div className="nav-group">{g.group}</div>
               {g.items.map(([href, label]) => (
-                <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>
+                <Link key={href} href={href} aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}>{label}</Link>
               ))}
             </div>
           ))}

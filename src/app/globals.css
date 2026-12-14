@@ -222,3 +222,13 @@ table.heat td { text-align: center; font-variant-numeric: tabular-nums; border: 
 .palette li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .palette li[aria-selected="true"] { background: var(--surface-2); }
 .palette-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status.neutral::before { background: var(--border); }
+.funnel { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px 12px; align-items: center; font-size: 13px; }
+.funnel .track { height: 12px; background: var(--surface-2); border-radius: 0 4px 4px 0; overflow: hidden; }
+.funnel .track span { display: block; height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.signal { font-size: 12px; white-space: nowrap; }
+.period-select { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.empty-guide { max-width: 720px; }
+.empty-guide li { margin-bottom: 8px; }

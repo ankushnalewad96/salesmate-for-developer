@@ -4,6 +4,7 @@ import { AmazonConnector } from "../connectors/amazon";
 import { INDIA_MARKETPLACE_ID, type AmazonCredentials } from "../connectors/amazon/config";
 import { FlipkartConnector } from "../connectors/flipkart";
 import type { FlipkartCredentials } from "../connectors/flipkart/client";
+import { periodFromReportingDate, stripPreamble } from "../connectors/amazon/brand-analytics";
 import { AMAZON_REPORT_KINDS, AmazonReportsConnector, detectAmazonReport, type ReportMeta } from "../connectors/amazon/reports";
 import { MeeshoConnector } from "../connectors/meesho";
 import { connectorFromEnv, missingEnv } from "../connectors/registry";
@@ -97,6 +98,9 @@ const REPORT_KINDS: Record<MarketplaceId, string[]> = {
   meesho: ["meesho_orders", "meesho_inventory"],
 };
 
+/** Brand Analytics reports feed the Search Query / Search Catalog pages only, never the synced dataset. */
+export const BRAND_ANALYTICS = new Set(["amazon_sqp", "amazon_scp"]);
+
 /**
  * Stores an uploaded report. kind "auto" detects Amazon reports from their header row.
  * Returns the kind that was stored. Uploading switches a report-based store to live.
@@ -104,19 +108,28 @@ const REPORT_KINDS: Record<MarketplaceId, string[]> = {
 export async function addReportFile(db: DB, workspaceId: string, storeId: string, kind: string, name: string, content: string, meta: ReportMeta = {}): Promise<string> {
   const store = await getStore(db, workspaceId, storeId);
   if (store.marketplace === "amazon") {
-    if (store.credentialsEnc) throw new Error("This Amazon store syncs through the API. Disconnect it first to use report uploads instead.");
     const detected = detectAmazonReport(content);
     if (kind === "auto") {
       if (!detected) throw new Error(`${name}: couldn't tell which Amazon report this is. Pick the report type from the list.`);
       kind = detected;
     }
+    if (BRAND_ANALYTICS.has(kind)) {
+      // Brand Analytics files describe one week/month: keep that period, drop the preamble line.
+      const stripped = stripPreamble(content);
+      content = stripped.content;
+      // The file's own week/month wins over dates typed in the form (those are for the Child Item report).
+      const fromFile = stripped.meta.from ? stripped.meta : { ...periodFromReportingDate(content, stripped.meta.period), scope: stripped.meta.scope };
+      meta = fromFile.from ? { from: fromFile.from, to: fromFile.to, scope: fromFile.scope } : { from: meta.from, to: meta.to, scope: fromFile.scope };
+      if (!meta.from || !meta.to) throw new Error(`${name}: couldn't find which week or month this report covers. Enter the period dates and upload again.`);
+    } else if (store.credentialsEnc) throw new Error("This Amazon store syncs through the API. Disconnect it first to use report uploads instead.");
   }
   if (!REPORT_KINDS[store.marketplace].includes(kind)) throw new Error("This report type isn't used for this marketplace");
   if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
   if (!content.trim()) throw new Error(`${name} is empty`);
-  if (store.marketplace !== "flipkart" && store.source !== "live") await assertWithinLimit(db, { workspaceId }, "stores");
+  const insightsOnly = BRAND_ANALYTICS.has(kind) && (store.credentialsEnc || store.source === "sample");
+  if (store.marketplace !== "flipkart" && store.source !== "live" && !insightsOnly) await assertWithinLimit(db, { workspaceId }, "stores");
   await db.insert(reportFiles).values({ storeId: store.id, kind, name, content, meta });
-  if (store.marketplace !== "flipkart" && store.source !== "live") {
+  if (store.marketplace !== "flipkart" && store.source !== "live" && !insightsOnly) {
     await db.update(stores).set({ source: "live", lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));
   }
   return kind;

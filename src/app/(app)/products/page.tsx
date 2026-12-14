@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { saveCostsAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
 import { ReportHeader } from "@/components/ReportParts";
@@ -17,7 +18,7 @@ export default async function Products({ searchParams }: { searchParams: SearchP
   return (
     <>
       <ReportHeader page={page} sp={sp} title="Products & profit" searchPlaceholder="Filter by product, SKU or ASIN"
-        sub="Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend, plus stock cover at the current sales rate." />
+        sub="Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend." />
 
       <div className="card">
         <h2>Profitability</h2>
@@ -52,38 +53,9 @@ export default async function Products({ searchParams }: { searchParams: SearchP
         </ActionForm>
       </div>
 
-      <div className="card">
-        <h2>Inventory</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Product</th><th className="left">Marketplace</th><th>On hand</th><th>Inbound</th><th>Units/day</th><th>Days of cover</th><th className="left">Status</th><th>Buy Box</th><th>Best seller rank</th></tr>
-            </thead>
-            <tbody>
-              {rows
-                .slice()
-                .sort((a, b) => (a.daysOfCover ?? Infinity) - (b.daysOfCover ?? Infinity))
-                .map(({ product: p, avgDailyUnits, daysOfCover }) => {
-                  const status = daysOfCover == null ? null : daysOfCover < 7 ? "critical" : daysOfCover < 14 ? "serious" : daysOfCover < 30 ? "warning" : "good";
-                  const label = { critical: "Stock-out risk", serious: "Reorder now", warning: "Reorder soon", good: "Healthy" } as const;
-                  return (
-                    <tr key={`${p.marketplace}:${p.sku}`}>
-                      <td className="wrap">{p.title}<div className="muted">{p.sku}</div></td>
-                      <td className="left">{MARKETPLACE_LABEL[p.marketplace]}</td>
-                      <td>{num(p.stock)}</td>
-                      <td>{num(p.inboundStock)}</td>
-                      <td>{avgDailyUnits.toFixed(1)}</td>
-                      <td>{daysOfCover == null ? "n/a" : daysOfCover.toFixed(0)}</td>
-                      <td className="left">{status && <span className={`status ${status}`}>{label[status]}</span>}</td>
-                      <td>{p.buyBoxPct == null ? <span className="muted">n/a</span> : pct(p.buyBoxPct, 0)}</td>
-                      <td>{p.rank == null ? "n/a" : `#${num(p.rank)}`}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <p className="muted">
+        Stock levels, days of cover and reorder quantities are on the <Link href="/inventory">Inventory planner</Link>. Sales, traffic and conversion per product are in the <Link href="/product-explorer">Product explorer</Link>.
+      </p>
     </>
   );
 }

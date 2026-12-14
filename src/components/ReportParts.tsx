@@ -154,3 +154,32 @@ export function TagChips({ tags }: { tags: string[] }) {
     </span>
   ) : null;
 }
+
+export interface Tile {
+  label: string;
+  cur: number | null;
+  /** Leave out for a tile with no comparison (a current snapshot) */
+  prev?: number | null;
+  kind: import("@/lib/format").ValueKind;
+  goodWhen?: "up" | "down";
+  hint?: string;
+}
+
+/** KPI tiles for any metric list (retail, brand analytics). */
+export function KpiTiles({ tiles }: { tiles: Tile[] }) {
+  return (
+    <div className="tiles">
+      {tiles.map((t) => (
+        <div className="tile" key={t.label} title={t.hint}>
+          <div className="label"><span>{t.label}</span></div>
+          <div className="value">{fmtKind(t.cur, t.kind)}</div>
+          {t.prev !== undefined && (
+            <div className="delta">
+              <Delta cur={t.cur} prev={t.prev} goodWhen={t.goodWhen} /> {t.prev != null && t.prev !== 0 && <span className="muted">vs {fmtKind(t.prev, t.kind)}</span>}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

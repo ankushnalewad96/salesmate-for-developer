@@ -75,6 +75,7 @@ export async function uploadReportAction(_: ActionState, form: FormData): Promis
   const to = String(form.get("to") ?? "");
   const files = form.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
   const stored: string[] = [];
+  let synced = false;
   return guard(
     async () => {
       if (!files.length) throw new Error("Choose a report file");
@@ -85,10 +86,13 @@ export async function uploadReportAction(_: ActionState, form: FormData): Promis
         stored.push(`${f.name}: ${AMAZON_REPORT_KINDS[k as keyof typeof AMAZON_REPORT_KINDS] ?? k}`);
       }
       const store = await getStore(db, workspace.id, storeId);
-      const r = await syncStore(db, store, { range: uploadRange() });
-      if (r.status === "error") throw new Error(`Uploaded, but the sync failed: ${r.error}`);
+      if (usesReportUploads(store)) {
+        const r = await syncStore(db, store, { range: uploadRange() });
+        if (r.status === "error") throw new Error(`Uploaded, but the sync failed: ${r.error}`);
+        synced = true;
+      }
     },
-    () => `Uploaded and synced. ${stored.join("; ")}`,
+    () => `${synced ? "Uploaded and synced" : "Uploaded"}. ${stored.join("; ")}`,
   );
 }
 

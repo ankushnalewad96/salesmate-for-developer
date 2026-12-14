@@ -40,6 +40,17 @@ If your login can't create an SP-API app (Seller Central → Apps and Services �
 
 Without an order report, daily totals from "by Date" are split across products by their share in the Child Item report. Bid and budget changes from the rules are logged as "simulated", so you make them in the Ads console yourself.
 
+### Brand Analytics: Search Query and Search Catalog Performance (Brand Registry)
+
+These fill the **Search query (SQP)** and **Search catalog (SCP)** pages. They can be uploaded to any Amazon store, including one connected through the API.
+
+| Report | Where in Seller Central | What it fills |
+| --- | --- | --- |
+| Search Query Performance (Brand view, Weekly) | Brands → Brand Analytics → Search Query Performance → Generate Download → Download Center | Search volume per query, and your share of impressions, clicks, cart adds and purchases |
+| Search Catalog Performance (Weekly) | Brands → Brand Analytics → Search Catalog Performance → Generate Download | Search impressions, clicks, cart adds, purchases and sales per ASIN |
+
+Upload one file per week (monthly and quarterly files work too). The period is read from the file's first line, and a re-upload of the same week replaces the older file. Each page compares the selected week with the week before it, when that week has also been uploaded.
+
 ## Flipkart
 
 ### Seller API (required): orders, returns, listing price and stock

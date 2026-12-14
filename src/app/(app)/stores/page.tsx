@@ -48,6 +48,16 @@ const AMAZON_GUIDE: { title: string; where: string; gives: string; required?: bo
     where: "Inventory reports → Active Listings Report (.txt), and for FBA: Reports → Fulfilment → Inventory: Manage FBA Inventory.",
     gives: "Stock, inbound units and prices, for days-of-cover and stock alerts.",
   },
+  {
+    title: "Brand Analytics: Search Query Performance (Brand Registry only)",
+    where: "Seller Central → Brands → Brand Analytics → Search Query Performance → Brand view, Reporting range: Weekly → Generate Download → Download Center (.csv). One file per week.",
+    gives: "Your share of impressions, clicks, cart adds and purchases for every search query, against the whole market.",
+  },
+  {
+    title: "Brand Analytics: Search Catalog Performance (Brand Registry only)",
+    where: "Seller Central → Brands → Brand Analytics → Search Catalog Performance → Weekly → Generate Download (.csv).",
+    gives: "Search impressions, clicks, cart adds, purchases and sales for each of your ASINs.",
+  },
 ];
 
 const REPORT_KINDS = {
@@ -77,6 +87,7 @@ export default async function Stores() {
         const saved = s.credentialsEnc && s.source === "live" ? decryptJson<Record<string, string>>(s.credentialsEnc) : {};
         const fields = CREDENTIAL_FIELDS[s.marketplace];
         const amazonUploads = s.marketplace === "amazon" && !s.credentialsEnc;
+        const apiAmazon = s.marketplace === "amazon" && !!s.credentialsEnc;
         const status = s.lastSyncStatus === "error" ? "critical" : s.source === "live" || s.source === "env" ? "good" : "warning";
         return (
           <div className="card" key={s.id}>
@@ -135,9 +146,9 @@ export default async function Stores() {
               </details>
             )}
 
-            {REPORT_KINDS[s.marketplace].length > 0 && !(s.marketplace === "amazon" && s.credentialsEnc) && (
-              <details open={(s.marketplace === "meesho" || s.marketplace === "amazon") && (s.source !== "live" || files[i].length > 0)}>
-                <summary>{s.marketplace === "amazon" ? "Upload Seller Central reports (no API access needed)" : "Upload reports"}</summary>
+            {REPORT_KINDS[s.marketplace].length > 0 && (
+              <details open={(s.marketplace === "meesho" || s.marketplace === "amazon") && !apiAmazon && (s.source !== "live" || files[i].length > 0)}>
+                <summary>{apiAmazon ? "Upload Brand Analytics reports (Search Query / Search Catalog Performance)" : s.marketplace === "amazon" ? "Upload Seller Central reports (no API access needed)" : "Upload reports"}</summary>
                 {s.marketplace === "amazon" && (
                   <div className="report-guide">
                     <p className="muted">
@@ -145,7 +156,7 @@ export default async function Stores() {
                       Campaigns, Search terms and Products. CSV, TXT and XLSX all work, and the report type is detected for you.
                     </p>
                     <ol>
-                      {AMAZON_GUIDE.map((g) => (
+                      {AMAZON_GUIDE.filter((g) => !apiAmazon || g.title.startsWith("Brand Analytics")).map((g) => (
                         <li key={g.title}>
                           <strong>{g.title}</strong> {g.required ? <span className="status good">Start here</span> : <span className="muted">(optional)</span>}
                           <div className="muted">{g.where}</div>
@@ -161,7 +172,7 @@ export default async function Stores() {
                     <label>
                       Report type
                       <select name="kind">
-                        {REPORT_KINDS[s.marketplace].map(([k, label]) => (
+                        {REPORT_KINDS[s.marketplace].filter(([k]) => !apiAmazon || k === "auto" || k === "amazon_sqp" || k === "amazon_scp").map(([k, label]) => (
                           <option key={k} value={k}>{label}</option>
                         ))}
                       </select>
@@ -170,7 +181,7 @@ export default async function Stores() {
                       Report file(s)
                       <input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,text/csv" multiple required />
                     </label>
-                    {s.marketplace === "amazon" && (
+                    {amazonUploads && (
                       <>
                         <label>
                           Report period from (only needed for the Child Item report on its own)

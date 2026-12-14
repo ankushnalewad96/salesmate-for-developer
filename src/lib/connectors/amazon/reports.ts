@@ -11,6 +11,7 @@ import { addDays, eachDay, today } from "../../dates";
 import type { AdDaily, Campaign, DateRange, Keyword, MatchType, Product, ProposedAction, SalesDaily } from "../../types";
 import { localDate, parseFlexibleDate, parseRecords, pick, toNumber } from "../csv";
 import type { ReportFile, ReportSource } from "../report-source";
+import { isScpHeader, isSqpHeader, stripPreamble } from "./brand-analytics";
 import { simulated, type MarketplaceConnector } from "../types";
 
 export const AMAZON_REPORT_KINDS = {
@@ -22,11 +23,14 @@ export const AMAZON_REPORT_KINDS = {
   amazon_ads_campaigns: "Sponsored Products: Campaign report",
   amazon_listings: "Active / All Listings report",
   amazon_fba_inventory: "Manage FBA Inventory report",
+  amazon_sqp: "Brand Analytics: Search Query Performance",
+  amazon_scp: "Brand Analytics: Search Catalog Performance",
 } as const;
 export type AmazonReportKind = keyof typeof AMAZON_REPORT_KINDS;
 
 /** Figures out which Amazon report a file is from its header row. */
-export function detectAmazonReport(content: string): AmazonReportKind | null {
+export function detectAmazonReport(raw: string): AmazonReportKind | null {
+  const content = stripPreamble(raw).content;
   const first = parseRecords(content.split(/\r?\n/, 2).join("\n") + "\n")[0];
   const keys = new Set(Object.keys(first ?? {}));
   if (!keys.size) {
@@ -35,6 +39,8 @@ export function detectAmazonReport(content: string): AmazonReportKind | null {
     for (const k of Object.keys(recs[0] ?? {})) keys.add(k);
   }
   const has = (...k: string[]) => k.some((x) => keys.has(x));
+  if (isSqpHeader(keys)) return "amazon_sqp";
+  if (isScpHeader(keys)) return "amazon_scp";
   if (has("amazon order id") && has("purchase date")) return "amazon_orders";
   if (has("customer search term")) return "amazon_ads_search_terms";
   if (has("advertised sku", "advertised asin")) return "amazon_ads_products";
@@ -47,9 +53,11 @@ export function detectAmazonReport(content: string): AmazonReportKind | null {
 }
 
 export interface ReportMeta {
-  /** Period a totals-only report covers (Business Report by Child Item) */
+  /** Period a totals-only report covers (Business Report by Child Item, Brand Analytics) */
   from?: string;
   to?: string;
+  /** Brand Analytics: Brand: X or ASIN: Y */
+  scope?: string;
 }
 
 // ---------- parsing helpers ----------

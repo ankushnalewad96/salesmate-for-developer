@@ -1,0 +1,50 @@
+# Self-hosted production stack: Postgres + app + a scheduler that triggers syncs.
+#   cp .env.example .env   # fill in ENCRYPTION_KEY, CRON_SECRET, POSTGRES_PASSWORD
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: seller
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: seller_analytics
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seller -d seller_analytics"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://seller:${POSTGRES_PASSWORD}@db:5432/seller_analytics
+    ports:
+      - "3000:3000"
+
+  # Calls the sync endpoint every 30 minutes; each call syncs stores not synced in the last 5 hours.
+  scheduler:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sleep 60
+        while true; do
+          curl -fsS --max-time 600 -H "Authorization: Bearer $$CRON_SECRET" http://app:3000/api/cron/sync || echo "sync call failed"
+          echo
+          sleep 1800
+        done
+
+volumes:
+  pgdata:

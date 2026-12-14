@@ -1,11 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { loadDataset } from "@/lib/data";
-import { parseFilters } from "@/lib/filters";
-import { DEFAULT_RULES, evaluateAll } from "@/lib/rules";
+import { NextResponse } from "next/server";
+import { apiContext } from "@/lib/auth/session";
+import { previewRule } from "@/lib/services/automation";
+import { listRules } from "@/lib/services/rules";
 
-/** GET /api/rules/preview?mp=amazon&days=30 — what every rule would change, without changing anything. */
-export async function GET(req: NextRequest) {
-  const f = parseFilters(Object.fromEntries(req.nextUrl.searchParams));
-  const d = await loadDataset(f.range, f.marketplaces);
-  return NextResponse.json({ range: f.range, rules: evaluateAll(DEFAULT_RULES, d) });
+/** GET /api/rules/preview: every rule with the changes it would make now. */
+export async function GET() {
+  const ctx = await apiContext();
+  if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const rules = await listRules(ctx.db, ctx.workspace.id);
+  const out = await Promise.all(rules.map(async (rule) => ({ rule, actions: await previewRule(ctx.db, ctx.workspace.id, rule) })));
+  return NextResponse.json({ rules: out });
 }

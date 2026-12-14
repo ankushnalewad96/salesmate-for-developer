@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
-import { applyActions } from "@/lib/action-log";
-import { loadDataset } from "@/lib/data";
-import { parseFilters } from "@/lib/filters";
-import { DEFAULT_RULES, evaluateRule } from "@/lib/rules";
+import { apiContext } from "@/lib/auth/session";
+import { applyRule } from "@/lib/services/automation";
 
-/**
- * POST /api/rules/apply { ruleId, days, mp }
- * Re-evaluates the rule server-side (never trusts a client-sent action list) and applies it.
- */
+/** POST /api/rules/apply { ruleId } — re-evaluates server-side and applies. */
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { ruleId?: string; days?: number; mp?: string };
-  const rule = DEFAULT_RULES.find((r) => r.id === body.ruleId);
-  if (!rule) return NextResponse.json({ error: "Unknown rule" }, { status: 404 });
-  const f = parseFilters({ days: String(body.days ?? ""), mp: body.mp });
-  const actions = evaluateRule(rule, await loadDataset(f.range, f.marketplaces));
-  const results = await applyActions(actions);
-  return NextResponse.json({ results });
+  const ctx = await apiContext();
+  if (!ctx) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const body = (await req.json().catch(() => ({}))) as { ruleId?: string };
+  try {
+    const results = await applyRule(ctx.db, ctx.workspace.id, String(body.ruleId ?? ""));
+    return NextResponse.json({ results });
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 404 });
+  }
 }

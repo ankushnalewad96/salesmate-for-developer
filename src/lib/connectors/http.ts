@@ -31,7 +31,18 @@ export async function request(url: string, init: RequestInit = {}, opts: HttpOpt
   const base = opts.backoffMs ?? 1000;
   const sleep = opts.sleep ?? defaultSleep;
   for (let attempt = 0; ; attempt++) {
-    const res = await f(url, init);
+    let res: Response;
+    try {
+      res = await f(url, init);
+    } catch (e) {
+      // DNS failures, resets, timeouts: retry twice, then report the underlying cause.
+      if (attempt >= Math.min(max, 2)) {
+        const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+        throw new Error(`Network error calling ${new URL(url).host}: ${cause?.code ?? cause?.message ?? (e as Error).message}`);
+      }
+      await sleep(base * 2 ** attempt);
+      continue;
+    }
     if (res.ok) return res;
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= max) throw new HttpError(res.status, await res.text().catch(() => ""), url);

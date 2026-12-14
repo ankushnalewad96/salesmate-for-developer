@@ -15,6 +15,8 @@ import { stores } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 
 let db: DB;
+/** Tests that need data use the sample connector, as demo workspaces do. */
+const useSample = (workspaceId: string) => db.update(stores).set({ source: "sample" }).where(eq(stores.workspaceId, workspaceId));
 beforeAll(async () => {
   db = await getDb();
 });
@@ -35,10 +37,13 @@ describe("crypto", () => {
 });
 
 describe("accounts and sessions", () => {
-  it("signs up with a workspace, 3 sample stores and default rules", async () => {
+  it("signs up with an empty workspace: 3 unconnected stores, no data, default rules", async () => {
     const { user, workspace } = await signUp(db, { email: "Seller@Example.com", password: "password123", name: "A" });
     expect(user.email).toBe("seller@example.com");
-    expect((await listStores(db, workspace.id)).map((s) => [s.marketplace, s.source])).toEqual([["amazon", "sample"], ["flipkart", "sample"], ["meesho", "sample"]]);
+    expect((await listStores(db, workspace.id)).map((s) => [s.marketplace, s.source])).toEqual([["amazon", "none"], ["flipkart", "none"], ["meesho", "none"]]);
+    expect(await syncWorkspace(db, workspace.id)).toEqual([]);
+    const d = await loadWorkspaceDataset(db, workspace.id, lastNDays(90));
+    expect([d.products.length, d.sales.length, d.ads.length, d.campaigns.length]).toEqual([0, 0, 0, 0]);
     expect(await listRules(db, workspace.id)).toHaveLength(6);
     await expect(signUp(db, { email: "seller@example.com", password: "password123" })).rejects.toThrow(AuthError);
   });
@@ -55,6 +60,7 @@ describe("accounts and sessions", () => {
 describe("sync, isolation and automation", () => {
   it("syncs sample stores into the database and reads back the same KPIs", async () => {
     const { workspace } = await signUp(db, { email: "b@example.com", password: "password123" });
+    await useSample(workspace.id);
     const results = await syncWorkspace(db, workspace.id);
     expect(results.every((r) => r.status === "ok")).toBe(true);
     const range = lastNDays(30);
@@ -68,12 +74,14 @@ describe("sync, isolation and automation", () => {
   it("keeps each seller's data separate", async () => {
     const a = await signUp(db, { email: "iso-a@example.com", password: "password123" });
     const b = await signUp(db, { email: "iso-b@example.com", password: "password123" });
+    await useSample(a.workspace.id);
     await syncWorkspace(db, a.workspace.id);
     const range = lastNDays(30);
     expect((await loadWorkspaceDataset(db, b.workspace.id, range)).sales).toHaveLength(0);
     expect((await loadWorkspaceDataset(db, a.workspace.id, range)).sales.length).toBeGreaterThan(0);
     await expect(requireMembership(db, b.user.id, a.workspace.id)).rejects.toThrow(AuthError);
     expect((await workspacesFor(db, b.user.id)).map((w) => w.id)).toEqual([b.workspace.id]);
+    await useSample(b.workspace.id);
     // Costs saved in B's workspace never touch A's products
     await saveProductCosts(db, b.workspace.id, [{ marketplace: "amazon", sku: "BTL-1L", cogs: 1 }]);
     const aBottle = (await loadWorkspaceDataset(db, a.workspace.id, range)).products.find((p) => p.marketplace === "amazon" && p.sku === "BTL-1L");
@@ -82,6 +90,7 @@ describe("sync, isolation and automation", () => {
 
   it("applies seller-entered costs to profit", async () => {
     const { workspace } = await signUp(db, { email: "cost@example.com", password: "password123" });
+    await useSample(workspace.id);
     await syncWorkspace(db, workspace.id);
     const range = lastNDays(30);
     const before = computeKpis(await loadWorkspaceDataset(db, workspace.id, range, ["amazon"]));
@@ -92,6 +101,7 @@ describe("sync, isolation and automation", () => {
 
   it("edits rules, applies them and logs every action", async () => {
     const { workspace } = await signUp(db, { email: "rules@example.com", password: "password123" });
+    await useSample(workspace.id);
     await syncWorkspace(db, workspace.id);
     const bids = (await listRules(db, workspace.id)).find((r) => r.type === "target_acos_bids")!;
     await updateRule(db, workspace.id, bids.id, { params: { targetAcos: 0.2, bogus: 5 } as Record<string, number> });
@@ -141,6 +151,7 @@ describe("sync, isolation and automation", () => {
     const { workspace } = await signUp(db, { email: "tick@example.com", password: "password123" });
     const stock = (await listRules(db, workspace.id)).find((r) => r.type === "inventory_guard")!;
     await updateRule(db, workspace.id, stock.id, { autoApply: true });
+    await useSample(workspace.id);
     await db.update(stores).set({ lastSyncAt: new Date() }).where(eq(stores.workspaceId, workspace.id)); // pretend fresh
     await db.update(stores).set({ lastSyncAt: null }).where(eq(stores.workspaceId, workspace.id));
     const res = await runScheduledTick(db, { budgetMs: 120_000 });
@@ -156,10 +167,26 @@ describe("demo accounts", () => {
     const { users } = await import("@/lib/db/schema");
     const g = await createGuest(db);
     expect(g.user.email).toMatch(/@guest\.invalid$/);
+    expect((await listStores(db, g.workspace.id)).every((s) => s.source === "sample")).toBe(true);
     const before = await deleteExpiredGuests(db, 1000);
     expect(before).toBe(0);
     await db.update(users).set({ createdAt: new Date(Date.now() - 2 * 86_400_000) }).where(eq(users.id, g.user.id));
     expect(await deleteExpiredGuests(db)).toBe(1);
     expect(await listStores(db, g.workspace.id)).toHaveLength(0);
+  });
+});
+
+describe("disconnect", () => {
+  it("deletes a store's credentials, uploads and synced data", async () => {
+    const { disconnectStore } = await import("@/lib/services/stores");
+    const { workspace } = await signUp(db, { email: "disc@example.com", password: "password123" });
+    const ms = (await listStores(db, workspace.id)).find((s) => s.marketplace === "meesho")!;
+    const day = lastNDays(1).to;
+    await addReportFile(db, workspace.id, ms.id, "meesho_orders", "o.csv", `Order Date,SKU,Quantity,Price\n${day},K1,1,100\n`);
+    await syncWorkspace(db, workspace.id);
+    expect((await loadWorkspaceDataset(db, workspace.id, lastNDays(7))).sales.length).toBe(1);
+    await disconnectStore(db, workspace.id, ms.id);
+    expect((await loadWorkspaceDataset(db, workspace.id, lastNDays(7))).sales.length).toBe(0);
+    expect((await listStores(db, workspace.id)).find((s) => s.id === ms.id)!.source).toBe("none");
   });
 });

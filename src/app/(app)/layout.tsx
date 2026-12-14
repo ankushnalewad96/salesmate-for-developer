@@ -18,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { db, user, workspace, workspaces } = await requireContext();
   const stores = await listStores(db, workspace.id);
   const sample = stores.filter((s) => s.source === "sample").map((s) => s.name);
+  const connected = stores.filter((s) => s.source === "live" || s.source === "env").length;
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -50,7 +51,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="main">
         {sample.length > 0 && (
           <div className="banner">
-            Showing sample data for {sample.join(", ")}. <Link href="/stores">Connect your accounts</Link> to see your own numbers.
+            Demo: showing sample data for {sample.join(", ")}. <Link href="/signup">Create an account</Link> to connect your own stores.
+          </div>
+        )}
+        {sample.length === 0 && connected === 0 && (
+          <div className="banner">
+            No stores connected yet, so there&apos;s no data to show. <Link href="/stores">Connect Amazon, Flipkart or Meesho</Link> to get started.
           </div>
         )}
         {children}

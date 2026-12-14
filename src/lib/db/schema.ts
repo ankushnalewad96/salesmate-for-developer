@@ -51,8 +51,8 @@ export const stores = pgTable(
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     marketplace: text("marketplace", { enum: ["amazon", "flipkart", "meesho"] }).notNull(),
     name: text("name").notNull(),
-    /** sample = demo data; live = credentials below; env = server environment variables (single-tenant only) */
-    source: text("source", { enum: ["sample", "live", "env"] }).notNull().default("sample"),
+    /** none = not connected (no data); live = credentials/uploads below; env = server env vars (single-tenant only); sample = demo data (demo accounts only) */
+    source: text("source", { enum: ["none", "sample", "live", "env"] }).notNull().default("none"),
     /** AES-256-GCM encrypted JSON credentials */
     credentialsEnc: text("credentials_enc"),
     settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),

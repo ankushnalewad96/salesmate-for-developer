@@ -12,7 +12,7 @@ npm run dev        # http://localhost:3000, create an account or click "Try the 
 npm test           # unit, connector (mocked APIs) and database tests
 ```
 
-Local development needs no setup: without `DATABASE_URL` an embedded Postgres (PGlite) is created in `./.data`. New workspaces start on sample data; sellers connect their marketplace accounts under **Stores & sync**. Deploying: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Local development needs no setup: without `DATABASE_URL` an embedded Postgres (PGlite) is created in `./.data`. New workspaces start empty (no seed data); sellers connect their marketplace accounts under **Stores & sync**. "Try the demo" on the login page opens a separate guest workspace with sample data that is deleted after a day. Deploying: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Accounts, workspaces and data isolation
 

@@ -15,8 +15,11 @@ export function normaliseEmail(email: string) {
 
 const STORE_NAMES = { amazon: "Amazon.in", flipkart: "Flipkart", meesho: "Meesho" } as const;
 
-/** Creates a workspace with one sample store per marketplace and the default rules. */
-export async function createWorkspace(db: DB, userId: string, name: string) {
+/**
+ * Creates a workspace with one store per marketplace (not connected, so it starts
+ * empty) and the default rules. Demo workspaces get sample data instead.
+ */
+export async function createWorkspace(db: DB, userId: string, name: string, opts: { demo?: boolean } = {}) {
   const [ws] = await db.insert(workspaces).values({ name }).returning();
   await db.insert(memberships).values({ workspaceId: ws.id, userId, role: "owner" });
   const singleTenant = process.env.SINGLE_TENANT === "true";
@@ -26,7 +29,7 @@ export async function createWorkspace(db: DB, userId: string, name: string) {
       marketplace: m,
       name: STORE_NAMES[m],
       // In single-tenant self-hosting, marketplaces configured through env vars are used directly.
-      source: singleTenant ? ("env" as const) : ("sample" as const),
+      source: opts.demo ? ("sample" as const) : singleTenant ? ("env" as const) : ("none" as const),
     })),
   );
   await seedDefaultRules(db, ws.id);
@@ -125,7 +128,7 @@ export async function createGuest(db: DB) {
     .insert(users)
     .values({ email: `demo-${id}@${GUEST_DOMAIN}`, name: "Demo visitor", passwordHash: await hashPassword(randomToken()) })
     .returning();
-  const workspace = await createWorkspace(db, user.id, "Demo store");
+  const workspace = await createWorkspace(db, user.id, "Demo store", { demo: true });
   return { user, workspace };
 }
 

@@ -1,4 +1,4 @@
-import { deleteReportAction, saveCredentialsAction, saveStoreSettingsAction, syncNowAction, uploadReportAction, useSampleAction } from "@/app/actions/workspace";
+import { deleteReportAction, disconnectAction, saveCredentialsAction, saveStoreSettingsAction, syncNowAction, uploadReportAction } from "@/app/actions/workspace";
 import { ActionForm } from "@/components/ActionForm";
 import { requireContext } from "@/lib/auth/session";
 import { REQUIRED_ENV } from "@/lib/connectors/registry";
@@ -14,7 +14,7 @@ const REPORT_KINDS = {
   ],
 } as const;
 
-const SOURCE_LABEL = { sample: "Sample data", live: "Connected", env: "Connected (server environment)" } as const;
+const SOURCE_LABEL = { none: "Not connected", sample: "Sample data (demo)", live: "Connected", env: "Connected (server environment)" } as const;
 
 export default async function Stores() {
   const { db, workspace } = await requireContext();
@@ -31,7 +31,7 @@ export default async function Stores() {
       {stores.map((s, i) => {
         const saved = s.credentialsEnc && s.source === "live" ? decryptJson<Record<string, string>>(s.credentialsEnc) : {};
         const fields = CREDENTIAL_FIELDS[s.marketplace];
-        const status = s.lastSyncStatus === "error" ? "critical" : s.source === "sample" ? "warning" : "good";
+        const status = s.lastSyncStatus === "error" ? "critical" : s.source === "live" || s.source === "env" ? "good" : "warning";
         return (
           <div className="card" key={s.id}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
@@ -39,18 +39,20 @@ export default async function Stores() {
                 <h2 style={{ marginBottom: 4 }}>{s.name}</h2>
                 <span className={`status ${status}`}>{s.lastSyncStatus === "error" ? "Sync failed" : SOURCE_LABEL[s.source]}</span>
                 <div className="muted" style={{ marginTop: 6 }}>
-                  {s.lastSyncAt ? `Last synced ${s.lastSyncAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : "Not synced yet"}
+                  {s.source === "none" ? "No data" : s.lastSyncAt ? `Last synced ${s.lastSyncAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST` : "Not synced yet"}
                 </div>
                 {s.lastSyncError && <div className="banner error" style={{ marginTop: 8 }}>{s.lastSyncError}</div>}
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "start" }}>
-                <ActionForm action={syncNowAction} submit="Sync now">
-                  <input type="hidden" name="storeId" value={s.id} />
-                </ActionForm>
-                {s.source !== "sample" && (
-                  <form action={useSampleAction} style={{ marginTop: 8 }}>
+                {s.source !== "none" && (
+                  <ActionForm action={syncNowAction} submit="Sync now">
                     <input type="hidden" name="storeId" value={s.id} />
-                    <button className="btn secondary">Switch to sample data</button>
+                  </ActionForm>
+                )}
+                {s.source === "live" && (
+                  <form action={disconnectAction} style={{ marginTop: 8 }}>
+                    <input type="hidden" name="storeId" value={s.id} />
+                    <button className="btn secondary">Disconnect and delete data</button>
                   </form>
                 )}
               </div>
@@ -63,7 +65,7 @@ export default async function Stores() {
             )}
 
             {fields.length > 0 && (
-              <details open={s.source === "sample"}>
+              <details open={s.source !== "live" && s.source !== "env"}>
                 <summary>{s.source === "live" ? "Update credentials" : "Connect account"}</summary>
                 <ActionForm action={saveCredentialsAction} submit="Save and sync">
                   <input type="hidden" name="storeId" value={s.id} />
@@ -88,7 +90,7 @@ export default async function Stores() {
             )}
 
             {REPORT_KINDS[s.marketplace].length > 0 && (
-              <details open={s.marketplace === "meesho" && s.source === "sample"}>
+              <details open={s.marketplace === "meesho" && s.source !== "live"}>
                 <summary>Upload reports</summary>
                 <ActionForm action={uploadReportAction} submit="Upload and sync" encType="multipart/form-data">
                   <input type="hidden" name="storeId" value={s.id} />

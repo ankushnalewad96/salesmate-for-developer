@@ -4,13 +4,13 @@ import { INDIA_MARKETPLACE_ID, type AmazonCredentials } from "../connectors/amaz
 import { FlipkartConnector } from "../connectors/flipkart";
 import type { FlipkartCredentials } from "../connectors/flipkart/client";
 import { MeeshoConnector } from "../connectors/meesho";
-import { connectorFromEnv } from "../connectors/registry";
+import { connectorFromEnv, missingEnv } from "../connectors/registry";
 import type { ReportFile, ReportSource } from "../connectors/report-source";
 import { SampleConnector } from "../connectors/sample";
 import type { MarketplaceConnector } from "../connectors/types";
 import { decryptJson, encryptJson } from "../crypto";
 import type { DB } from "../db";
-import { reportFiles, stores } from "../db/schema";
+import { adDaily, campaigns, keywords, productCosts, products, reportFiles, salesDaily, stores } from "../db/schema";
 import type { MarketplaceId } from "../types";
 
 export type Store = typeof stores.$inferSelect;
@@ -74,9 +74,13 @@ export async function saveCredentials(db: DB, workspaceId: string, storeId: stri
     .where(eq(stores.id, store.id));
 }
 
-export async function useSampleData(db: DB, workspaceId: string, storeId: string) {
+/** Removes credentials, uploaded reports and all synced data for the store. */
+export async function disconnectStore(db: DB, workspaceId: string, storeId: string) {
   const store = await getStore(db, workspaceId, storeId);
-  await db.update(stores).set({ source: "sample", credentialsEnc: null, lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));
+  await db.transaction(async (tx) => {
+    for (const t of [adDaily, salesDaily, keywords, campaigns, products, productCosts, reportFiles]) await tx.delete(t).where(eq(t.storeId, store.id));
+    await tx.update(stores).set({ source: "none", credentialsEnc: null, lastSyncAt: null, lastSyncStatus: null, lastSyncError: null }).where(eq(stores.id, store.id));
+  });
 }
 
 export async function updateStoreSettings(db: DB, workspaceId: string, storeId: string, settings: Record<string, number>) {
@@ -90,7 +94,7 @@ export async function addReportFile(db: DB, workspaceId: string, storeId: string
   if (!allowed.includes(kind)) throw new Error("This report type isn't used for this marketplace");
   if (content.length > 20 * 1024 * 1024) throw new Error("File is larger than 20 MB");
   await db.insert(reportFiles).values({ storeId: store.id, kind, name, content });
-  if (store.marketplace === "meesho" && store.source === "sample") {
+  if (store.marketplace === "meesho" && store.source !== "live") {
     await db.update(stores).set({ source: "live", lastSyncAt: null }).where(eq(stores.id, store.id));
   }
 }
@@ -126,9 +130,12 @@ class DbReportSource implements ReportSource {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 export function connectorForStore(db: DB, store: Store): MarketplaceConnector {
+  if (store.source === "none") throw new Error(`${store.name} is not connected`);
   if (store.source === "sample") return new SampleConnector(store.marketplace);
   if (store.source === "env") {
     if (process.env.SINGLE_TENANT !== "true") throw new Error("Environment credentials are only allowed when SINGLE_TENANT=true");
+    const missing = missingEnv(store.marketplace);
+    if (missing.length) throw new Error(`Missing environment variables: ${missing.join(", ")}`);
     return connectorFromEnv(store.marketplace);
   }
   const creds = store.credentialsEnc ? decryptJson<Record<string, string>>(store.credentialsEnc) : {};

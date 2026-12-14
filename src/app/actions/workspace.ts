@@ -8,7 +8,7 @@ import { addMember } from "@/lib/services/accounts";
 import { applyRule } from "@/lib/services/automation";
 import { saveProductCosts } from "@/lib/services/dataset";
 import { updateRule } from "@/lib/services/rules";
-import { addReportFile, CREDENTIAL_FIELDS, deleteReportFile, getStore, saveCredentials, updateStoreSettings, useSampleData } from "@/lib/services/stores";
+import { addReportFile, CREDENTIAL_FIELDS, deleteReportFile, disconnectStore, getStore, saveCredentials, updateStoreSettings } from "@/lib/services/stores";
 import { syncStore } from "@/lib/services/sync";
 import { MARKETPLACES, type MarketplaceId } from "@/lib/types";
 
@@ -37,11 +37,9 @@ export async function saveCredentialsAction(_: ActionState, form: FormData): Pro
   }, "Connected and synced");
 }
 
-export async function useSampleAction(form: FormData) {
+export async function disconnectAction(form: FormData) {
   const { db, workspace } = await requireContext();
-  const storeId = String(form.get("storeId"));
-  await useSampleData(db, workspace.id, storeId);
-  await syncStore(db, await getStore(db, workspace.id, storeId));
+  await disconnectStore(db, workspace.id, String(form.get("storeId")));
   revalidatePath("/", "layout");
 }
 

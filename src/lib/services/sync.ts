@@ -1,4 +1,4 @@
-import { and, asc, between, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { lastNDays } from "../dates";
 import type { DB } from "../db";
 import { adDaily, campaigns, keywords, products, salesDaily, stores, syncRuns } from "../db/schema";
@@ -102,7 +102,7 @@ export async function syncStore(db: DB, store: Store, opts: { range?: DateRange 
 export async function syncWorkspace(db: DB, workspaceId: string, storeIds?: string[], range?: DateRange) {
   const list = await db.select().from(stores).where(eq(stores.workspaceId, workspaceId));
   const out: SyncResult[] = [];
-  for (const s of list) if (!storeIds || storeIds.includes(s.id)) out.push(await syncStore(db, s, { range }));
+  for (const s of list) if (s.source !== "none" && (!storeIds || storeIds.includes(s.id))) out.push(await syncStore(db, s, { range }));
   return out;
 }
 
@@ -112,7 +112,7 @@ export async function staleStores(db: DB, staleHours = 5, limit = 50) {
   return db
     .select()
     .from(stores)
-    .where(or(isNull(stores.lastSyncAt), lt(stores.lastSyncAt, cutoff)))
+    .where(and(ne(stores.source, "none"), or(isNull(stores.lastSyncAt), lt(stores.lastSyncAt, cutoff))))
     .orderBy(asc(stores.lastSyncAt))
     .limit(limit);
 }

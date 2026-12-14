@@ -24,8 +24,6 @@ export async function signUpAction(_: FormState, form: FormData): Promise<FormSt
       name: String(form.get("name") ?? ""),
       workspaceName: String(form.get("workspace") ?? ""),
     });
-    // Fill the new workspace with sample data so the dashboard isn't empty.
-    await syncWorkspace(db, workspace.id);
     const s = await createSession(db, user.id);
     await setSessionCookie(s.token, s.expiresAt);
   } catch (e) {
@@ -67,7 +65,6 @@ export async function createWorkspaceAction(form: FormData) {
   const { db, user } = await requireContext();
   const name = String(form.get("name") ?? "").trim() || "New workspace";
   const ws = await createWorkspace(db, user.id, name);
-  await syncWorkspace(db, ws.id);
   (await cookies()).set(WORKSPACE_COOKIE, ws.id, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 365 * 86400 });
   redirect("/stores");
 }

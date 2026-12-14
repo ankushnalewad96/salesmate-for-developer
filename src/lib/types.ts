@@ -59,6 +59,8 @@ export interface Keyword {
   id: string;
   marketplace: MarketplaceId;
   campaignId: string;
+  /** Marketplace ad group id, where the marketplace has ad groups */
+  adGroupId?: string;
   text: string;
   matchType: MatchType;
   bid: number;
@@ -101,6 +103,8 @@ export interface ProposedAction {
   entityType: "keyword" | "campaign" | "negative_keyword" | "new_keyword";
   entityId: string;
   entityName: string;
+  /** SKU the action relates to, when known (used to place harvested keywords) */
+  sku?: string;
   action: "set_bid" | "pause" | "set_budget" | "add_negative" | "create_keyword";
   from: string | number | null;
   to: string | number | null;

@@ -43,10 +43,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and ho
 
 ## Marketplace credentials
 
-| Marketplace | Data source | Env vars |
-| --- | --- | --- |
-| Amazon (amazon.in) | Selling Partner API (orders, sales & traffic, FBA inventory, fees, pricing) + Amazon Ads API v3 (SP/SB/SD reports, bid & budget writes) | `AMAZON_SP_CLIENT_ID`, `AMAZON_SP_CLIENT_SECRET`, `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SELLER_ID`, `AMAZON_ADS_CLIENT_ID`, `AMAZON_ADS_CLIENT_SECRET`, `AMAZON_ADS_REFRESH_TOKEN`, `AMAZON_ADS_PROFILE_ID` |
-| Flipkart | Flipkart Marketplace Seller API v3 (orders/shipments, listings, inventory). Flipkart Ads has no general public API, so ad data will come from report CSV exports and bid changes are a checklist to apply in the Ads console. | `FLIPKART_APP_ID`, `FLIPKART_APP_SECRET`, `FLIPKART_ADS_REPORT_DIR` |
-| Meesho | No public seller API: Supplier Panel CSV exports | `MEESHO_REPORT_DIR` |
+| Marketplace | Live data source | Required keys | Optional keys |
+| --- | --- | --- | --- |
+| Amazon (amazon.in) | Selling Partner API (orders, returns, traffic & Buy Box, listings, FBA inventory, fees, sales rank) + Amazon Ads API v3 (Sponsored Products campaigns, keywords, search terms, bid/budget/negative/keyword writes) | `AMAZON_SP_CLIENT_ID`, `AMAZON_SP_CLIENT_SECRET`, `AMAZON_SP_REFRESH_TOKEN`, `AMAZON_SELLER_ID` | `AMAZON_ADS_CLIENT_ID`, `AMAZON_ADS_CLIENT_SECRET`, `AMAZON_ADS_REFRESH_TOKEN`, `AMAZON_ADS_PROFILE_ID` (ads), `AMAZON_SP_REGION`, `AMAZON_SP_MARKETPLACE_ID` |
+| Flipkart | Seller API v3 (orders, returns, listing price & stock); Flipkart Ads via report CSV exports | `FLIPKART_APP_ID`, `FLIPKART_APP_SECRET` | `FLIPKART_ADS_REPORT_DIR`, `FLIPKART_COMMISSION_PCT`, `FLIPKART_FULFILMENT_FEE` |
+| Meesho | Supplier Panel order and inventory CSV exports | `MEESHO_REPORT_DIR` | `MEESHO_FULFILMENT_FEE` |
 
-The live API calls are stubbed (they throw until implemented); the endpoints each adapter will use are documented at the top of `src/lib/connectors/*.ts`.
+How to get each key: [docs/CONNECTING.md](docs/CONNECTING.md). A marketplace with missing required keys keeps running on sample data; if a live marketplace fails to load, the others still show and the error appears above the page.

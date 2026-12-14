@@ -13,7 +13,7 @@ export default async function Products({ searchParams }: { searchParams: SearchP
       <h1>Products & profit</h1>
       <p className="sub">Per-SKU profit after cost of goods, marketplace fees, refunds and ad spend, plus stock cover at the current sales rate.</p>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
       </Suspense>
 
       <div className="card">

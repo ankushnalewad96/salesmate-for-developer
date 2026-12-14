@@ -1,4 +1,4 @@
-import { allConnectors } from "@/lib/connectors/registry";
+import { allConnectors, REQUIRED_ENV } from "@/lib/connectors/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +19,14 @@ export default function Connections() {
               Supports: {Object.entries(c.capabilities).filter(([, v]) => v).map(([k]) => ({ sales: "sales & orders", inventory: "inventory", ads: "ad reports", adWrites: "automated bid/budget changes", buyBox: "Buy Box" })[k as keyof typeof c.capabilities]).join(", ")}
             </div>
             <div>
-              Credentials needed:{" "}
-              {c.requiredCredentials.map((v) => (
+              Required:{" "}
+              {REQUIRED_ENV[c.id].required.map((v) => (
+                <code key={v} style={{ marginRight: 8 }}>{v}{process.env[v] ? " ✓" : ""}</code>
+              ))}
+            </div>
+            <div className="muted" style={{ marginTop: 6 }}>
+              Optional:{" "}
+              {REQUIRED_ENV[c.id].optional.map((v) => (
                 <code key={v} style={{ marginRight: 8 }}>{v}{process.env[v] ? " ✓" : ""}</code>
               ))}
             </div>

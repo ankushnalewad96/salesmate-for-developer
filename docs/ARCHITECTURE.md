@@ -16,9 +16,9 @@
             └───────────────┬───────────────┘
                             │ MarketplaceConnector interface
         ┌───────────────────┼────────────────────┐
-   AmazonConnector   FlipkartConnector    MeeshoConnector
-   SP-API + Ads API  Seller API v3 + CSV  CSV import
-        └──────── sample-data.ts when no credentials ────────┘
+   AmazonConnector   FlipkartConnector    MeeshoConnector    SampleConnector
+   SP-API + Ads API  Seller API v3 +      report CSVs        (no credentials)
+   (amazon/)         Ads CSVs (flipkart/) (meesho/)
 ```
 
 ## Data model (`src/lib/types.ts`)
@@ -33,7 +33,13 @@ All marketplaces are normalised into the same shapes:
 
 ## Connectors
 
-`MarketplaceConnector` (`src/lib/connectors/types.ts`) is the only way the app reads or writes marketplace data. `BaseConnector` returns sample data while credentials are missing and calls the adapter's `live*` methods once they're present. To add a marketplace (Myntra, Ajio, JioMart, Shopify, …): add its id to `MarketplaceId`, write an adapter extending `BaseConnector`, and register it in `registry.ts`.
+`MarketplaceConnector` (`src/lib/connectors/types.ts`) is the only way the app reads or writes marketplace data. `registry.ts` builds a live connector when a marketplace's required keys are present and a `SampleConnector` otherwise.
+
+Shared pieces: `http.ts` (retries with backoff on 429/5xx, Retry-After, report polling, gzip downloads; `fetch` is injectable for tests), `csv.ts` (CSV/TSV parsing, header aliases, Indian date formats, IST day conversion), `chunk.ts` (API range limits, bounded concurrency), `report-source.ts` (where uploaded CSV exports come from).
+
+- **Amazon** (`amazon/`): LWA token refresh; Reports API create → poll → download; FBA Inventory, Product Fees and Catalog Items APIs; Ads API v3 list endpoints, async `spSearchTerm` report, and multi-status writes mapped back to each action.
+- **Flipkart** (`flipkart/`): OAuth client credentials; `shipments/filter` paged week by week (5,000-record cap per search); Listing API v3 for price and stock; Ads from CSV exports.
+- **Meesho** (`meesho/`): Supplier Panel order and inventory CSV exports. To add a marketplace (Myntra, Ajio, JioMart, Shopify, …): add its id to `MarketplaceId`, write an adapter extending `BaseConnector`, and register it in `registry.ts`.
 
 ## Automation
 
@@ -41,7 +47,6 @@ Rules are pure functions `(rule, dataset) → ProposedAction[]`, so the preview 
 
 ## Next steps
 
-1. Implement the Amazon SP-API and Ads API `live*` methods (LWA token refresh, async report polling, rate limiting).
 2. Persist data in Postgres: nightly sync jobs write the normalised tables above; pages read from the database instead of calling connectors per request. Move the action log and rule definitions there too, and make rules editable in the UI.
 3. Scheduled rule runs (hourly bids, dayparting from Amazon Marketing Stream hourly data) and alert notifications (email/WhatsApp/Slack).
 4. Flipkart Ads and Meesho CSV importers.

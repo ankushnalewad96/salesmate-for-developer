@@ -19,7 +19,7 @@ export default async function Automation({ searchParams }: { searchParams: Searc
       <h1>Automation rules</h1>
       <p className="sub">Each rule looks at the selected period and previews the changes it would make. Nothing changes until you apply, and every change is logged. With sample data, changes are simulated.</p>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} allowed={["amazon", "flipkart"]} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} allowed={["amazon", "flipkart"]} />
       </Suspense>
 
       {results.map(({ rule, actions }) => (

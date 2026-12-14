@@ -5,7 +5,7 @@ import { MARKETPLACE_LABEL } from "@/lib/format";
 import { RANGE_OPTIONS } from "@/lib/filters";
 import { MARKETPLACES, type MarketplaceId } from "@/lib/types";
 
-export function FilterBar({ marketplaces, days, rangeLabel, allowed = MARKETPLACES }: { marketplaces: MarketplaceId[]; days: number; rangeLabel: string; allowed?: MarketplaceId[] }) {
+export function FilterBar({ marketplaces, days, rangeLabel, allowed = MARKETPLACES, errors = [] }: { marketplaces: MarketplaceId[]; days: number; rangeLabel: string; allowed?: MarketplaceId[]; errors?: string[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -24,6 +24,7 @@ export function FilterBar({ marketplaces, days, rangeLabel, allowed = MARKETPLAC
   };
 
   return (
+    <>
     <div className="filters" role="toolbar" aria-label="Filters">
       <div className="seg" aria-label="Marketplace">
         <button aria-pressed={all} onClick={() => push({ mp: MARKETPLACES.join(",") })}>All</button>
@@ -42,5 +43,11 @@ export function FilterBar({ marketplaces, days, rangeLabel, allowed = MARKETPLAC
       </div>
       <span className="range-label">{rangeLabel}</span>
     </div>
+    {errors.map((e) => (
+      <div key={e} className="banner error" role="alert">
+        <span className="status critical">Couldn&apos;t load</span> {e}
+      </div>
+    ))}
+    </>
   );
 }

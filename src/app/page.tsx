@@ -18,7 +18,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
     <>
       <h1>Dashboard</h1>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} />
       </Suspense>
 
       <div className="tiles">

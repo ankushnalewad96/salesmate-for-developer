@@ -22,7 +22,7 @@ export default async function Campaigns({ searchParams }: { searchParams: Search
       <h1>Campaigns</h1>
       <p className="sub">Sponsored Products, Brands and Display on Amazon; Product Listing and Display Ads on Flipkart.</p>
       <Suspense>
-        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} allowed={["amazon", "flipkart"]} />
+        <FilterBar marketplaces={filters.marketplaces} days={filters.days} rangeLabel={rangeLabel} errors={current.errors} allowed={["amazon", "flipkart"]} />
       </Suspense>
 
       <div className="card">
